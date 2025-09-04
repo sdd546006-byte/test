@@ -121,24 +121,148 @@ export default function CustomerTicketsPage() {
     onError: (e: any) => toast({ title: "Delete failed", description: e?.message || "Could not delete", variant: "destructive" })
   });
 
-  const onExportCSV = () => {
-    const tickets = data?.tickets || [];
-    const rows = [
-      ["ID", "Booking ID", "Reason", "Notes", "Status", "Created At"],
-      ...tickets.map(t => [t.id, t.bookingId, t.reason, (t.notes || "").replace(/\n/g, " "), t.status, t.createdAt])
-    ];
-    const csv = rows.map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(",")).join("\n");
-    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `tickets_${new Date().toISOString().slice(0,10)}.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
+  const onExportCSV = async () => {
+    try {
+      // Fetch ALL filtered tickets, not just current page
+      const params = new URLSearchParams();
+      params.set("pageSize", "10000"); // Large number to get all records
+      if (searchPhone) params.set("phoneNumber", searchPhone);
+      if (filterReason && filterReason !== 'all') params.set("reason", filterReason);
+      if (timeSlotFilter && timeSlotFilter !== 'all') params.set("timeSlot", timeSlotFilter);
+      if (dateFrom && dateTo) { params.set("startDate", dateFrom); params.set("endDate", dateTo); }
+      
+      toast({ title: "Exporting", description: "Preparing CSV export..." });
+      
+      const res = await fetch(`/api/tickets?${params.toString()}`);
+      if (!res.ok) throw new Error("Failed to fetch tickets for export");
+      const allData = await res.json();
+      const allTickets = allData?.tickets || [];
+      
+      const rows = [
+        ["ID", "Booking ID", "Reason", "Notes", "Status", "Created At"],
+        ...allTickets.map(t => [t.id, t.bookingId, t.reason, (t.notes || "").replace(/\n/g, " "), t.status, t.createdAt])
+      ];
+      const csv = rows.map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(",")).join("\n");
+      const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `tickets_${new Date().toISOString().slice(0,10)}.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+      
+      toast({ title: "Export Complete", description: `Exported ${allTickets.length} tickets to CSV` });
+    } catch (error) {
+      console.error('Export error:', error);
+      toast({
+        title: "Export Failed", 
+        description: "Failed to export tickets",
+        variant: "destructive"
+      });
+    }
   };
 
-  const onPrint = () => {
-    window.print();
+  const onPrint = async () => {
+    try {
+      // Fetch ALL filtered tickets, not just current page
+      const params = new URLSearchParams();
+      params.set("pageSize", "10000"); // Large number to get all records
+      if (searchPhone) params.set("phoneNumber", searchPhone);
+      if (filterReason && filterReason !== 'all') params.set("reason", filterReason);
+      if (timeSlotFilter && timeSlotFilter !== 'all') params.set("timeSlot", timeSlotFilter);
+      if (dateFrom && dateTo) { params.set("startDate", dateFrom); params.set("endDate", dateTo); }
+      
+      toast({ title: "Preparing", description: "Getting tickets for printing..." });
+      
+      const res = await fetch(`/api/tickets?${params.toString()}`);
+      if (!res.ok) throw new Error("Failed to fetch tickets for printing");
+      const allData = await res.json();
+      const allTickets = allData?.tickets || [];
+      
+      // Create a printable version of the tickets
+      const printWindow = window.open('', '_blank');
+      if (!printWindow) {
+        toast({
+          title: "Print Failed", 
+          description: "Could not open print window. Please check your popup settings.",
+          variant: "destructive"
+        });
+        return;
+      }
+      
+      // Generate HTML content for printing
+      printWindow.document.write(`
+        <html>
+          <head>
+            <title>Tickets - ${new Date().toLocaleDateString()}</title>
+            <style>
+              body { font-family: Arial, sans-serif; }
+              table { width: 100%; border-collapse: collapse; }
+              th, td { border: 1px solid #ddd; padding: 8px; text-align: left; }
+              th { background-color: #f2f2f2; }
+              .print-header { margin-bottom: 20px; }
+              @media print {
+                .no-print { display: none; }
+                button { display: none; }
+              }
+            </style>
+          </head>
+          <body>
+            <div class="print-header">
+              <h1>Tickets Report</h1>
+              <p>Date: ${new Date().toLocaleDateString()}</p>
+              ${searchPhone ? `<p>Phone Filter: ${searchPhone}</p>` : ''}
+              ${filterReason && filterReason !== 'all' ? `<p>Reason Filter: ${filterReason}</p>` : ''}
+              ${timeSlotFilter && timeSlotFilter !== 'all' ? `<p>Time Slot Filter: ${timeSlotFilter}</p>` : ''}
+              ${dateFrom && dateTo ? `<p>Date Range: ${dateFrom} to ${dateTo}</p>` : ''}
+              <p>Total Tickets: ${allTickets.length}</p>
+            </div>
+            <button class="no-print" onclick="window.print()">Print</button>
+            <button class="no-print" onclick="window.close()">Close</button>
+            <table>
+              <thead>
+                <tr>
+                  <th>ID</th>
+                  <th>Booking ID</th>
+                  <th>Reason</th>
+                  <th>Notes</th>
+                  <th>Status</th>
+                  <th>Created At</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${allTickets.map(t => `
+                  <tr>
+                    <td>${t.id}</td>
+                    <td>${t.bookingId}</td>
+                    <td>${t.reason}</td>
+                    <td>${(t.notes || "").replace(/\n/g, " ")}</td>
+                    <td>${t.status}</td>
+                    <td>${t.createdAt}</td>
+                  </tr>
+                `).join('')}
+              </tbody>
+            </table>
+          </body>
+        </html>
+      `);
+      
+      printWindow.document.close();
+      printWindow.focus();
+      
+      // Automatically print after content is loaded
+      printWindow.onload = function() {
+        printWindow.print();
+      };
+      
+    } catch (error) {
+      console.error('Print error:', error);
+      toast({
+        title: "Print Failed", 
+        description: "Failed to prepare tickets for printing",
+        variant: "destructive"
+      });
+    }
   };
 
   const handleCreate = () => {
