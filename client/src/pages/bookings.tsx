@@ -10,11 +10,9 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { BookingModal } from "@/components/booking-modal";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
-import { Plus, Calendar, Users, IndianRupee, Search, X, Edit, Trash2, Phone, ChevronLeft, ChevronRight, Printer } from "lucide-react";
+import { Plus, Calendar, Users, IndianRupee, Search, X, Edit, Phone, ChevronLeft, ChevronRight, Printer } from "lucide-react";
 import { ReviewModal } from '@/components/review-modal';
 
 export default function Bookings() {
@@ -22,11 +20,7 @@ export default function Bookings() {
   const { isAuthenticated, isLoading } = useAuth();
   const [isBookingModalOpen, setIsBookingModalOpen] = useState(false);
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
-  const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
   const [editingBooking, setEditingBooking] = useState<any>(null);
-  const [deletingBooking, setDeletingBooking] = useState<any>(null);
-  const [deleteReason, setDeleteReason] = useState("");
-  const [deleteComment, setDeleteComment] = useState("");
   const [reviewBooking, setReviewBooking] = useState<any>(null);
   const [isReviewModalOpen, setIsReviewModalOpen] = useState(false);
   
@@ -117,31 +111,7 @@ export default function Bookings() {
     },
   });
 
-  // Delete booking mutation
-  const deleteBookingMutation = useMutation({
-    mutationFn: async ({ bookingId, reason, comment }: { bookingId: string; reason: string; comment?: string }) => {
-      return await apiRequest("DELETE", `/api/bookings/${bookingId}`, { reason, comment });
-    },
-    onSuccess: () => {
-      toast({
-        title: "Success",
-        description: "Booking deleted successfully",
-      });
-      queryClient.invalidateQueries({ queryKey: ["/api/bookings"] });
-      setIsDeleteModalOpen(false);
-      setDeletingBooking(null);
-      setDeleteReason("");
-      setDeleteComment("");
-      refetch();
-    },
-    onError: (error: Error) => {
-      toast({
-        title: "Error",
-        description: error.message || "Failed to delete booking",
-        variant: "destructive",
-      });
-    },
-  });
+
   
   // Reset to first page when filters change
   useEffect(() => {
@@ -222,13 +192,65 @@ export default function Bookings() {
     setIsEditModalOpen(true);
   };
 
-  const handleDeleteBooking = (booking: any) => {
-    setDeletingBooking(booking);
-    setIsDeleteModalOpen(true);
-  };
+
 
   const handlePageChange = (newPage: number) => {
     setCurrentPage(newPage);
+  };
+
+  // Export to Excel (CSV for now; can switch to xlsx later)
+  const exportBookingsToExcel = () => {
+    const headers = [
+      'Date','Customer Name','Theatre','Time Slot','Guests','Phone','18+','Visited','Repeat Count','Total Amount','Cash','UPI','Snacks Total','Snacks Cash','Snacks UPI','Created By','Status'
+    ];
+
+    const rows = currentBookings.map((b: any) => {
+      const status = (() => {
+        const total = Number(b.totalAmount || 0);
+        const paid = Number(b.cashAmount || 0) + Number(b.upiAmount || 0);
+        const refundStatus = b.refundStatus as string | undefined;
+        const refundAmount = Number(b.refundAmount || 0);
+        if (refundStatus === 'approved' && refundAmount > 0) return refundAmount >= total - 0.01 ? 'Full Refund' : 'Partial Refund';
+        if (refundStatus === 'pending') return 'Refund Pending';
+        if (paid >= total - 0.01) return 'Full Payment';
+        return 'Partial Payment';
+      })();
+
+      return [
+        b.bookingDate,
+        b.customerName || 'N/A',
+        b.theatreName,
+        b.timeSlot,
+        b.guests,
+        b.phoneNumber || 'N/A',
+        b.isEighteenPlus ? 'Yes' : 'No',
+        b.visited ? 'Yes' : 'No',
+        b.repeatCount || 0,
+        Number(b.totalAmount || 0),
+        Number(b.cashAmount || 0),
+        Number(b.upiAmount || 0),
+        Number(b.snacksAmount || 0),
+        Number(b.snacksCash || 0),
+        Number(b.snacksUpi || 0),
+        (b.createdByName || b.createdByEmail || b.createdBy) ?? 'System',
+        status
+      ];
+    });
+
+    const csv = [headers.join(','), ...rows.map(r => r.map((v) => {
+      const s = String(v ?? '');
+      return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+    }).join(','))].join('\n');
+
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `bookings-${new Date().toISOString().slice(0,10)}.csv`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
   };
 
   const totalPages = data?.pagination?.totalPages || 0;
@@ -368,6 +390,71 @@ export default function Bookings() {
             <p className="text-gray-400">Manage and view all theatre bookings</p>
           </div>
           <div className="flex items-center gap-2">
+            {/* Import */}
+            <Button 
+              variant="outline"
+              onClick={() => document.getElementById('import-file-input-top')?.click()}
+              className="border-emerald-600/50 text-emerald-300 hover:bg-emerald-600/20"
+            >
+              Import
+            </Button>
+            <input
+              id="import-file-input-top"
+              type="file"
+              accept=".xlsx,.xls,.csv,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv"
+              className="hidden"
+              onChange={async (e) => {
+                const file = e.target.files?.[0];
+                if (!file) return;
+                try {
+                  const text = await file.text();
+                  const [headerLine, ...lines] = text.split(/\r?\n/).filter(Boolean);
+                  const headers = headerLine.split(',').map(h => h.trim());
+                  const rows = lines.map(line => {
+                    const cols = line.split(',');
+                    const rec: any = {};
+                    headers.forEach((h, i) => rec[h] = cols[i]);
+                    return rec;
+                  });
+                  const mapped = rows.map((r: any) => ({
+                    theatreName: r.theatreName || r.Theatre || r.theatre || '',
+                    timeSlot: r.timeSlot || r.TimeSlot || r.slot || '',
+                    guests: Number(r.guests || r.Guests || 0),
+                    customerName: r.customerName || r.CustomerName || r.name || '',
+                    phoneNumber: r.phoneNumber || r.Phone || r.phone || '',
+                    totalAmount: Number(r.totalAmount || r.Total || 0),
+                    cashAmount: Number(r.cashAmount || r.Cash || 0),
+                    upiAmount: Number(r.upiAmount || r.UPI || 0),
+                    snacksAmount: Number(r.snacksAmount || r.Snacks || 0),
+                    snacksCash: Number(r.snacksCash || 0),
+                    snacksUpi: Number(r.snacksUpi || 0),
+                    bookingDate: r.bookingDate || r.Date || '',
+                    isEighteenPlus: String(r.isEighteenPlus || r["18+"] || 'true') === 'true',
+                    repeatCount: Number(r.repeatCount || 0),
+                  }));
+
+                  for (const m of mapped) await apiRequest('POST', '/api/bookings', m);
+                  toast({ title: 'Import complete', description: `${mapped.length} bookings imported` });
+                  queryClient.invalidateQueries({ queryKey: ['/api/bookings'] });
+                  refetch();
+                } catch (err: any) {
+                  toast({ title: 'Import error', description: err?.message || 'Failed to import file', variant: 'destructive' });
+                } finally {
+                  e.currentTarget.value = '';
+                }
+              }}
+            />
+
+            {/* Export */}
+            <Button 
+              variant="outline"
+              onClick={() => exportBookingsToExcel()}
+              className="border-blue-600/50 text-blue-300 hover:bg-blue-600/20"
+            >
+              Export
+            </Button>
+
+            {/* New Booking */}
             <Button 
               onClick={() => setIsBookingModalOpen(true)}
               className="bg-rosae-red hover:bg-rosae-dark-red px-6 py-2"
@@ -729,15 +816,7 @@ export default function Bookings() {
                               >
                                 <Edit className="w-4 h-4" />
                               </Button>
-                              <Button
-                                size="sm"
-                                variant="outline"
-                                onClick={() => handleDeleteBooking(booking)}
-                                className="border-red-600/50 text-red-400 hover:bg-red-600/20"
-                                data-testid={`button-delete-${booking.id}`}
-                              >
-                                <Trash2 className="w-4 h-4" />
-                              </Button>
+
                             </div>
                           </td>
                         </tr>
@@ -828,6 +907,173 @@ export default function Bookings() {
                             return buttons;
                           })()}
                         </div>
+
+                        {/* Import Button */}
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() => document.getElementById('import-file-input')?.click()}
+                          className="border-emerald-600/50 text-emerald-300 hover:bg-emerald-600/20"
+                        >
+                          Import
+                        </Button>
+
+                        <input
+                          id="import-file-input"
+                          type="file"
+                          accept=".xlsx,.xls,.csv,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv"
+                          className="hidden"
+                          onChange={async (e) => {
+                            const file = e.target.files?.[0];
+                            if (!file) return;
+                            try {
+                              const text = await file.text();
+                              // Basic CSV/TSV parsing with delimiter detection
+                              const linesAll = text.split(/\r?\n/).filter(l => l.trim().length > 0);
+                              if (linesAll.length === 0) throw new Error('Empty file');
+
+                              const headerLine = linesAll[0];
+                              const detectDelimiter = (s: string) => {
+                                const counts = [',','\t',';','|'].map(d => ({ d, c: (s.match(new RegExp(`\\${d}`, 'g')) || []).length }));
+                                counts.sort((a,b) => b.c - a.c);
+                                if (counts[0].c > 0) return counts[0].d;
+                                // fallback: split by 2+ spaces
+                                return 'space';
+                              };
+                              const delimiter = detectDelimiter(headerLine);
+
+                              const parseLine = (line: string): string[] => {
+                                if (delimiter === 'space') {
+                                  return line.trim().split(/\s{2,}/);
+                                }
+                                // Simple CSV parser respecting quotes
+                                const out: string[] = [];
+                                let cur = '';
+                                let inQuotes = false;
+                                for (let i = 0; i < line.length; i++) {
+                                  const ch = line[i];
+                                  if (ch === '"') {
+                                    if (inQuotes && line[i+1] === '"') { // escaped quote
+                                      cur += '"'; i++;
+                                    } else {
+                                      inQuotes = !inQuotes;
+                                    }
+                                  } else if (ch === delimiter && !inQuotes) {
+                                    out.push(cur); cur = '';
+                                  } else {
+                                    cur += ch;
+                                  }
+                                }
+                                out.push(cur);
+                                return out;
+                              };
+
+                              const headers = parseLine(headerLine).map(h => h.trim());
+                              const lines = linesAll.slice(1);
+                              const rows = lines.map(line => {
+                                const cols = parseLine(line);
+                                const rec: any = {};
+                                headers.forEach((h, i) => {
+                                  const raw = (cols[i] ?? '').trim().replace(/^\"|\"$/g, '');
+                                  rec[h] = raw;
+                                });
+                                return rec;
+                              });
+
+                              // Helpers
+                              const isEmptyLike = (s: string) => {
+                                const v = String(s ?? '').trim().toLowerCase();
+                                return v === '' || v === 'n/a' || v === 'na' || v === 'null' || v === 'undefined' || v === '-' || v === '--';
+                              };
+                              const pick = (obj: any, keys: string[]) => {
+                                for (const k of keys) {
+                                  if (k in obj) {
+                                    const val = String(obj[k] ?? '').trim();
+                                    if (!isEmptyLike(val)) return val;
+                                  }
+                                }
+                                return '';
+                              };
+                              const toNumber = (v: any) => {
+                                const n = Number(String(v ?? '').replace(/[^0-9.\-]/g, ''));
+                                return isNaN(n) ? 0 : n;
+                              };
+                              const toBool = (v: any) => {
+                                const s = String(v ?? '').trim().toLowerCase();
+                                return s === 'true' || s === 'yes' || s === 'y' || s === '1';
+                              };
+                              const normalizeDate = (v: any) => {
+                                const s = String(v ?? '').trim();
+                                // Convert DD-MM-YYYY => YYYY-MM-DD
+                                const m = s.match(/^([0-3]?\d)[-/]([0-1]?\d)[-/](\d{4})$/);
+                                if (m) {
+                                  const dd = m[1].padStart(2, '0');
+                                  const mm = m[2].padStart(2, '0');
+                                  const yyyy = m[3];
+                                  return `${yyyy}-${mm}-${dd}`;
+                                }
+                                return s; // already fine
+                              };
+
+                              // Map to booking format expected by API (tolerant to exported headers)
+                              const mapped = rows.map((r: any) => {
+                                const theatreName = pick(r, ['theatreName','Theatre','theatre']);
+                                const timeSlot = pick(r, ['timeSlot','TimeSlot','Time Slot','slot']);
+                                const guests = toNumber(pick(r, ['guests','Guests']));
+                                let customerName = pick(r, ['customerName','CustomerName','Customer Name','name']);
+                                const phoneRaw = pick(r, ['phoneNumber','Phone','phone']);
+                                const phoneNumber = phoneRaw ? phoneRaw.replace(/[^0-9]/g, '') : '';
+                                let totalAmount = toNumber(pick(r, ['totalAmount','Total','Total Amount']));
+                                const cashAmount = toNumber(pick(r, ['cashAmount','Cash']));
+                                const upiAmount = toNumber(pick(r, ['upiAmount','UPI']));
+                                const snacksAmount = toNumber(pick(r, ['snacksAmount','Snacks','Snacks Total']));
+                                const snacksCash = toNumber(pick(r, ['snacksCash','Snacks Cash']));
+                                const snacksUpi = toNumber(pick(r, ['snacksUpi','Snacks UPI']));
+                                const bookingDate = normalizeDate(pick(r, ['bookingDate','Date']));
+                                const isEighteenPlus = toBool(pick(r, ['isEighteenPlus','18+']));
+                                const repeatCount = toNumber(pick(r, ['repeatCount','Repeat Count']));
+
+                                // Defaults and fixes
+                                if (!customerName) customerName = 'Walk-in';
+                                const paid = cashAmount + upiAmount;
+                                if (!totalAmount && paid > 0) totalAmount = paid; // align with server validation
+                                const finalGuests = guests > 0 ? guests : 1;
+
+                                return {
+                                  theatreName,
+                                  timeSlot,
+                                  guests: finalGuests,
+                                  customerName,
+                                  phoneNumber: phoneNumber || undefined,
+                                  totalAmount,
+                                  cashAmount,
+                                  upiAmount,
+                                  snacksAmount,
+                                  snacksCash,
+                                  snacksUpi,
+                                  bookingDate,
+                                  isEighteenPlus: typeof isEighteenPlus === 'boolean' ? isEighteenPlus : true,
+                                  repeatCount,
+                                };
+                              });
+
+                              // Send in small parallel batches for speed and stability
+                              const concurrency = 10;
+                              for (let i = 0; i < mapped.length; i += concurrency) {
+                                const batch = mapped.slice(i, i + concurrency);
+                                await Promise.all(batch.map((m) => apiRequest('POST', '/api/bookings', m)));
+                              }
+
+                              toast({ title: 'Import complete', description: `${mapped.length} bookings imported` });
+                              queryClient.invalidateQueries({ queryKey: ['/api/bookings'] });
+                              refetch();
+                            } catch (err: any) {
+                              toast({ title: 'Import error', description: err?.message || 'Failed to import file', variant: 'destructive' });
+                            } finally {
+                              e.currentTarget.value = '';
+                            }
+                          }}
+                        />
 
                         <Button
                           size="sm"
@@ -1034,72 +1280,7 @@ export default function Bookings() {
           </DialogContent>
         </Dialog>
 
-        {/* Delete Booking Modal */}
-        <Dialog open={isDeleteModalOpen} onOpenChange={setIsDeleteModalOpen}>
-          <DialogContent className="bg-rosae-dark-gray border-gray-600 text-white max-w-md">
-            <DialogHeader>
-              <DialogTitle>Delete Booking</DialogTitle>
-              <DialogDescription className="text-gray-400">
-                Are you sure you want to delete this booking? This action cannot be undone.
-              </DialogDescription>
-            </DialogHeader>
-            
-            <div className="space-y-4">
-              <div>
-                <label className="text-sm font-medium text-gray-300">Reason for deletion *</label>
-                <Select value={deleteReason} onValueChange={setDeleteReason}>
-                  <SelectTrigger className="bg-gray-800 border-gray-600 text-white mt-1" data-testid="select-delete-reason">
-                    <SelectValue placeholder="Select a reason" />
-                  </SelectTrigger>
-                  <SelectContent className="bg-gray-800 border-gray-600">
-                    <SelectItem value="Cancellation">Cancellation</SelectItem>
-                    <SelectItem value="Reschedule">Reschedule</SelectItem>
-                    <SelectItem value="By mistake">By mistake</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-              
-              <div>
-                <label className="text-sm font-medium text-gray-300">Additional comments (optional)</label>
-                <Textarea
-                  value={deleteComment}
-                  onChange={(e) => setDeleteComment(e.target.value)}
-                  placeholder="Add any additional details..."
-                  className="bg-gray-800 border-gray-600 text-white mt-1 resize-none"
-                  rows={3}
-                  data-testid="textarea-delete-comment"
-                />
-              </div>
-            </div>
-            
-            <DialogFooter>
-              <Button
-                variant="outline"
-                onClick={() => {
-                  setIsDeleteModalOpen(false);
-                  setDeleteReason('');
-                  setDeleteComment('');
-                }}
-                className="border-gray-600 text-gray-300 hover:bg-gray-700"
-                data-testid="button-cancel-delete"
-              >
-                Cancel
-              </Button>
-              <Button
-                onClick={() => deleteBookingMutation.mutate({ 
-                  bookingId: deletingBooking.id, 
-                  reason: deleteReason, 
-                  comment: deleteComment 
-                })}
-                disabled={!deleteReason || deleteBookingMutation.isPending}
-                className="bg-red-600 hover:bg-red-700"
-                data-testid="button-confirm-delete"
-              >
-                {deleteBookingMutation.isPending ? 'Deleting...' : 'Delete Booking'}
-              </Button>
-            </DialogFooter>
-          </DialogContent>
-        </Dialog>
+
       </div>
     </Layout>
   );

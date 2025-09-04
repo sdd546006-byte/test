@@ -11,7 +11,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, DialogDescription } from "@/components/ui/dialog";
 import { Plus, X, Edit, Save, Loader2 } from "lucide-react";
 import { z } from "zod";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -33,6 +33,7 @@ export default function AdminSettings() {
   const [timeSlots, setTimeSlots] = useState<string[]>([]);
   const [expenseCategories, setExpenseCategories] = useState<string[]>([]);
   const [expenseCreators, setExpenseCreators] = useState<string[]>([]);
+  const [integrationSettings, setIntegrationSettings] = useState<any>({});
   
   // Fetch configuration from API
   const { data: configData, isLoading: isConfigLoading, error: configError } = useQuery({
@@ -72,12 +73,13 @@ export default function AdminSettings() {
       setTimeSlots(configData.timeSlots || []);
       setExpenseCategories(configData.expenseCategories || []);
       setExpenseCreators(configData.expenseCreators || []);
+      setIntegrationSettings(configData.integrationSettings || {});
     }
   }, [configData]);
   
   // Mutation to update configuration
   const updateConfigMutation = useMutation({
-    mutationFn: async (data: { theatres: string[], timeSlots: string[], expenseCategories: string[], expenseCreators: string[] }) => {
+    mutationFn: async (data: { theatres: string[], timeSlots: string[], expenseCategories: string[], expenseCreators: string[], integrationSettings?: any }) => {
       const res = await apiRequest("POST", "/api/config", data);
       return await res.json();
     },
@@ -87,6 +89,7 @@ export default function AdminSettings() {
        setTimeSlots(data.timeSlots || []);
        setExpenseCategories(data.expenseCategories || []);
        setExpenseCreators(data.expenseCreators || []);
+       setIntegrationSettings(data.integrationSettings || {});
       
       toast({
         title: "Success",
@@ -284,6 +287,7 @@ export default function AdminSettings() {
                       <DialogContent className="bg-gray-800 border-gray-600 text-white">
                         <DialogHeader>
                           <DialogTitle className="text-white">Add New Theater</DialogTitle>
+                          <DialogDescription className="text-gray-400">Enter the theater name and click Save.</DialogDescription>
                         </DialogHeader>
                         <Form {...form}>
                           <form onSubmit={form.handleSubmit(handleAddItem)} className="space-y-4">
@@ -344,6 +348,7 @@ export default function AdminSettings() {
                       <DialogContent className="bg-gray-800 border-gray-600 text-white">
                         <DialogHeader>
                           <DialogTitle className="text-white">Add New Time Slot</DialogTitle>
+                          <DialogDescription className="text-gray-400">Enter a time slot like 10:00-13:00 and click Save.</DialogDescription>
                         </DialogHeader>
                         <Form {...form}>
                           <form onSubmit={form.handleSubmit(handleAddItem)} className="space-y-4">
@@ -404,6 +409,7 @@ export default function AdminSettings() {
                       <DialogContent className="bg-gray-800 border-gray-600 text-white">
                         <DialogHeader>
                           <DialogTitle className="text-white">Add New Expense Category</DialogTitle>
+                          <DialogDescription className="text-gray-400">Enter an expense category name and click Save.</DialogDescription>
                         </DialogHeader>
                         <Form {...form}>
                           <form onSubmit={form.handleSubmit(handleAddItem)} className="space-y-4">
@@ -464,6 +470,7 @@ export default function AdminSettings() {
                       <DialogContent className="bg-gray-800 border-gray-600 text-white">
                         <DialogHeader>
                           <DialogTitle className="text-white">Add New Expense Creator</DialogTitle>
+                          <DialogDescription className="text-gray-400">Enter an expense creator name and click Save.</DialogDescription>
                         </DialogHeader>
                         <Form {...form}>
                           <form onSubmit={form.handleSubmit(handleAddItem)} className="space-y-4">

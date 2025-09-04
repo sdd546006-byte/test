@@ -87,13 +87,22 @@ export function registerWebhookRoutes(app: Express) {
 
 export async function registerRoutes(app: Express): Promise<Server> {
   // Set up session middleware with production-ready store
+  // Trust proxy if running behind a reverse proxy (e.g., Render/NGINX)
+  app.set('trust proxy', 1);
+
+  const cookieSecure = (process.env.COOKIE_SECURE === 'true') || (
+    process.env.NODE_ENV === 'production' && String(process.env.PUBLIC_BASE_URL || '').startsWith('https://')
+  );
+
   let sessionConfig: any = {
     secret: process.env.SESSION_SECRET || "rosae-dev-secret",
     resave: false,
     saveUninitialized: false,
+    proxy: true, // hint express-session we're behind a proxy
     cookie: {
       httpOnly: true,
-      secure: process.env.NODE_ENV === 'production', // Use HTTPS in production
+      secure: cookieSecure, // configurable secure flag
+      sameSite: 'lax',
       maxAge: 24 * 60 * 60 * 1000, // 24 hours
     },
   };
@@ -232,6 +241,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
             first_name: user.firstName,
             last_name: user.lastName,
             profile_image_url: user.profileImageUrl || null,
+            role: user.role || 'employee',
           },
           access_token: "dev-token",
         };
@@ -1065,7 +1075,52 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const userId = req.user.claims.sub;
       console.log("User ID from session:", userId);
       console.log("Raw booking data:", req.body);
-      const bookingData = insertBookingSchema.parse(req.body);
+
+      // Pre-normalize incoming payload to be tolerant to CSV imports
+      const raw = req.body || {};
+      const str = (v: any) => (v === null || v === undefined) ? '' : String(v);
+      const trim = (v: any) => str(v).trim();
+      const isEmptyLike = (v: any) => {
+        const s = trim(v).toLowerCase();
+        return s === '' || s === 'n/a' || s === 'na' || s === 'null' || s === 'undefined' || s === '-' || s === '--';
+      };
+      const toNum = (v: any) => {
+        const n = Number(str(v).replace(/[^0-9.\-]/g, ''));
+        return isNaN(n) ? 0 : n;
+      };
+      const normalizeDate = (v: any) => {
+        const s = trim(v);
+        const m = s.match(/^([0-3]?\d)[-/]([0-1]?\d)[-/](\d{4})$/);
+        if (m) {
+          const dd = m[1].padStart(2, '0');
+          const mm = m[2].padStart(2, '0');
+          const yyyy = m[3];
+          return `${yyyy}-${mm}-${dd}`;
+        }
+        return s;
+      };
+
+      const pre: any = {
+        ...raw,
+      };
+      // Default customer name
+      if (isEmptyLike(pre.customerName)) pre.customerName = 'Walk-in';
+      // Normalize date
+      if (pre.bookingDate) pre.bookingDate = normalizeDate(pre.bookingDate);
+      // Coerce numeric fields
+      if (pre.guests !== undefined) pre.guests = toNum(pre.guests);
+      if (pre.totalAmount !== undefined) pre.totalAmount = toNum(pre.totalAmount);
+      if (pre.cashAmount !== undefined) pre.cashAmount = toNum(pre.cashAmount);
+      if (pre.upiAmount !== undefined) pre.upiAmount = toNum(pre.upiAmount);
+      if (pre.snacksAmount !== undefined) pre.snacksAmount = toNum(pre.snacksAmount);
+      if (pre.snacksCash !== undefined) pre.snacksCash = toNum(pre.snacksCash);
+      if (pre.snacksUpi !== undefined) pre.snacksUpi = toNum(pre.snacksUpi);
+      // If total is missing but parts are present, set total
+      if ((!pre.totalAmount || pre.totalAmount === 0) && (pre.cashAmount || pre.upiAmount)) {
+        pre.totalAmount = toNum(pre.cashAmount) + toNum(pre.upiAmount);
+      }
+
+      const bookingData = insertBookingSchema.parse(pre);
       console.log("Parsed booking data:", bookingData);
 
       // Calculate repeat customer count if phone number is provided
@@ -1918,7 +1973,16 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.post("/api/config/leave-type", isAuthenticated, async (req: any, res) => {
     try {
-      if (req.user?.claims?.email !== 'admin@rosae.com') {
+      // Allow either the hardcoded admin email or any user with role 'admin'
+      const sessionEmail = req.user?.claims?.email;
+      let isAdmin = sessionEmail === 'admin@rosae.com';
+      if (!isAdmin) {
+        try {
+          const dbUser = await storage.getUser(req.user?.claims?.sub);
+          isAdmin = dbUser?.role === 'admin';
+        } catch {}
+      }
+      if (!isAdmin) {
         return res.status(403).json({ message: 'Only admins can manage leave types' });
       }
       const { id, code, name, defaultAnnual, active } = req.body || {};
@@ -1933,7 +1997,15 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Admin: Set per-user leave balance (allocation)
   app.post("/api/admin/leave-balance", isAuthenticated, async (req: any, res) => {
     try {
-      if (req.user.claims.email !== 'admin@rosae.com' && req.user.claims.role !== 'admin') {
+      const claims = req.user?.claims || {};
+      let isAdmin = claims.email === 'admin@rosae.com' || claims.role === 'admin';
+      if (!isAdmin) {
+        try {
+          const dbUser = await storage.getUser(claims.sub);
+          isAdmin = dbUser?.role === 'admin';
+        } catch {}
+      }
+      if (!isAdmin) {
         return res.status(403).json({ message: 'Only admins can set leave balances' });
       }
       const { userId, leaveTypeCode, year, allocated } = req.body || {};
@@ -2576,7 +2648,46 @@ export async function registerRoutes(app: Express): Promise<Server> {
     },
   );
 
-  // Booking edit and delete routes
+  // Booking create, edit and delete routes
+  app.post("/api/bookings", isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.user.claims.sub;
+      const body = req.body || {};
+      // Basic validation
+      if (!body.theatreName || !body.timeSlot || !body.customerName || !body.bookingDate) {
+        return res.status(400).json({ message: "theatreName, timeSlot, customerName, bookingDate are required" });
+      }
+      const toCreate = {
+        theatreName: String(body.theatreName),
+        timeSlot: String(body.timeSlot),
+        guests: Number(body.guests || 0),
+        customerName: String(body.customerName || ''),
+        phoneNumber: String(body.phoneNumber || ''),
+        totalAmount: Number(body.totalAmount || 0),
+        cashAmount: Number(body.cashAmount || 0),
+        upiAmount: Number(body.upiAmount || 0),
+        snacksAmount: Number(body.snacksAmount || 0),
+        snacksCash: Number(body.snacksCash || 0),
+        snacksUpi: Number(body.snacksUpi || 0),
+        bookingDate: String(body.bookingDate),
+        isEighteenPlus: body.isEighteenPlus !== false,
+        visited: body.visited !== false,
+        repeatCount: Number(body.repeatCount || 0),
+        createdBy: userId,
+      };
+      const created = await storage.createBooking(toCreate);
+      // calendar event optional
+      try {
+        await sendWebhookNotification("create", { bookingId: created.id, eventData: { title: `${created.theatreName} Booking - ${created.guests} guests`, description: `Theatre booking for ${created.guests} guests. Total: ₹${created.totalAmount}. Created by: ${userId}`, phoneNumber: created.phoneNumber || null } });
+      } catch {}
+      await storage.logActivity(userId, "CREATE", "BOOKING", created.id, `Created booking ${created.customerName}`);
+      res.status(201).json(created);
+    } catch (error) {
+      console.error("Error creating booking:", error);
+      res.status(500).json({ message: "Failed to create booking" });
+    }
+  });
+
   app.patch("/api/bookings/:id", isAuthenticated, async (req: any, res) => {
     try {
       const userId = req.user.claims.sub;

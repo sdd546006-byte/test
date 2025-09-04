@@ -5,13 +5,23 @@ import { storage } from "./storage";
 // Development mode authentication bypass
 export async function setupDevAuth(app: Express) {
   // Set up session middleware
+  // Trust proxy for dev environment as well (useful on hosted environments)
+  app.set('trust proxy', 1);
+
+  // Make cookie secure configurable; default false for dev
+  const cookieSecure = (process.env.COOKIE_SECURE === 'true') || (
+    process.env.NODE_ENV === 'production' && String(process.env.PUBLIC_BASE_URL || '').startsWith('https://')
+  );
+
   app.use(session({
     secret: process.env.SESSION_SECRET || 'rosae-dev-secret',
     resave: false,
     saveUninitialized: false,
+    proxy: true,
     cookie: {
       httpOnly: true,
-      secure: false, // Set to true in production with HTTPS
+      secure: cookieSecure,
+      sameSite: 'lax',
       maxAge: 24 * 60 * 60 * 1000, // 24 hours
     }
   }));
@@ -98,7 +108,7 @@ export const requireRole = (allowedRoles: string[]): RequestHandler => {
 
     // Get user role from database
     try {
-      const dbUser = await storage.getUserById(user.claims.sub);
+      const dbUser = await storage.getUser(user.claims.sub);
       const userRole = dbUser?.role || 'employee';
       
       if (!allowedRoles.includes(userRole)) {

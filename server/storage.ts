@@ -523,6 +523,28 @@ export const storage = {
       orderBy: [desc(bookings.createdAt)]
     });
   },
+
+  async createBooking(data: any) {
+    const res = await db.insert(bookings).values({
+      theatreName: data.theatreName,
+      timeSlot: data.timeSlot,
+      guests: Number(data.guests || 0),
+      customerName: data.customerName,
+      phoneNumber: data.phoneNumber || null,
+      totalAmount: Number(data.totalAmount || 0),
+      cashAmount: Number(data.cashAmount || 0),
+      upiAmount: Number(data.upiAmount || 0),
+      snacksAmount: Number(data.snacksAmount || 0),
+      snacksCash: Number(data.snacksCash || 0),
+      snacksUpi: Number(data.snacksUpi || 0),
+      bookingDate: data.bookingDate,
+      isEighteenPlus: data.isEighteenPlus !== false,
+      visited: data.visited !== false,
+      repeatCount: Number(data.repeatCount || 0),
+      createdBy: data.createdBy || null,
+    }).returning();
+    return res[0];
+  },
   
   async getAllBookings(page: number = 1, pageSize: number = 10, filters?: {
     dateFilter?: string;
