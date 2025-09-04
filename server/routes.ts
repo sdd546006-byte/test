@@ -16,7 +16,39 @@ import bcrypt from "bcryptjs";
 
 // Receiver: Google Calendar push or custom webhook to create bookings
 // POST /api/webhooks/booking { title, startTime, endTime, theatreName?, guests?, customerName?, phoneNumber? }
+// GET /api/webhooks/booking - handle Google OAuth callback
 export function registerWebhookRoutes(app: Express) {
+  // Google OAuth callback handler
+  app.get('/api/webhooks/booking', async (req: any, res) => {
+    try {
+      const { code } = req.query;
+      
+      if (!code) {
+        return res.status(400).json({ message: 'Missing authorization code' });
+      }
+
+      console.log('Received Google OAuth callback with code');
+      
+      // Exchange code for tokens using the google module
+      const { exchangeCodeForTokens } = await import('./google');
+      const tokens = await exchangeCodeForTokens(code as string);
+      
+      // Redirect to success page or show success message
+      res.json({ 
+        ok: true, 
+        message: 'Google Calendar authorization successful',
+        redirectUrl: process.env.PUBLIC_BASE_URL + '/bookings?calendar_connected=true'
+      });
+    } catch (error) {
+      console.error('Google OAuth callback error:', error);
+      res.status(500).json({ 
+        ok: false, 
+        message: 'Failed to authorize with Google Calendar',
+        error: error instanceof Error ? error.message : String(error)
+      });
+    }
+  });
+
   app.post('/api/webhooks/booking', async (req: any, res) => {
     try {
       const body = req.body || {};
@@ -246,21 +278,37 @@ export async function registerRoutes(app: Express): Promise<Server> {
           access_token: "dev-token",
         };
         console.log("Session set:", (req as any).session);
-
-        // Log login
-        try {
-          await storage.logLogin({
-            userId: user.id,
-            email: user.email,
-            deviceType: (req.headers["sec-ch-ua-platform"] as string) || null,
-            userAgent: req.headers["user-agent"] as string,
-            ipAddress: (req.headers["x-forwarded-for"] as string) || (req.socket.remoteAddress || null) as any,
+        
+        // Save session explicitly
+        return new Promise<void>((resolve, reject) => {
+          (req as any).session.save((err: any) => {
+            if (err) {
+              console.error("Session save error:", err);
+              reject(new Error("Failed to save session"));
+            } else {
+              console.log("Session saved successfully!");
+              resolve();
+            }
           });
-        } catch (e) {
-          console.error("Failed to log login event:", e);
-        }
-
-        return res.json(user);
+        }).then(async () => {
+          // Log login
+          try {
+            await storage.logLogin({
+              userId: user.id,
+              email: user.email,
+              deviceType: (req.headers["sec-ch-ua-platform"] as string) || null,
+              userAgent: req.headers["user-agent"] as string,
+              ipAddress: (req.headers["x-forwarded-for"] as string) || (req.socket.remoteAddress || null) as any,
+            });
+          } catch (e) {
+            console.error("Failed to log login event:", e);
+          }
+          
+          return res.json(user);
+        }).catch((error) => {
+          console.error("Login session save failed:", error);
+          return res.status(500).json({ message: "Failed to establish session" });
+        });
       };
 
       // Check if it's admin login
@@ -575,6 +623,18 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Check auth status
   app.get("/api/auth/status", async (req, res) => {
     const sessionUser = (req as any).session?.user;
+    
+    // Debug logging for session issues
+    console.log('=== Auth Status Debug ===');
+    console.log('Session ID:', (req as any).session?.id);
+    console.log('Session exists:', !!(req as any).session);
+    console.log('Session user exists:', !!sessionUser);
+    console.log('Cookies received:', req.headers.cookie);
+    if (sessionUser) {
+      console.log('Session user claims:', sessionUser.claims);
+    }
+    console.log('========================');
+    
 
     if (sessionUser && sessionUser.claims) {
       try {
@@ -898,6 +958,39 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Google Calendar sync endpoint
+  app.post("/api/calendar/sync", isAuthenticated, async (req: any, res) => {
+    try {
+      const { syncGoogleCalendarToBookings } = await import('./calendar-sync');
+      const options = req.body || {};
+      const result = await syncGoogleCalendarToBookings(options);
+      res.json(result);
+    } catch (error) {
+      console.error('Calendar sync error:', error);
+      res.status(500).json({ 
+        ok: false, 
+        message: 'Failed to sync calendar',
+        error: error instanceof Error ? error.message : String(error)
+      });
+    }
+  });
+
+  // Test calendar parsing endpoint (for validation)
+  app.post("/api/calendar/test-parsing", isAuthenticated, async (req: any, res) => {
+    try {
+      const { testEventParsing } = await import('./calendar-sync');
+      const results = testEventParsing();
+      res.json({ ok: true, ...results });
+    } catch (error) {
+      console.error('Calendar parsing test error:', error);
+      res.status(500).json({ 
+        ok: false, 
+        message: 'Failed to run parsing tests',
+        error: error instanceof Error ? error.message : String(error)
+      });
+    }
+  });
+
   // Delete user (admin only)
   app.delete("/api/users/:userId", isAuthenticated, async (req: any, res) => {
     try {
@@ -1065,6 +1158,24 @@ export async function registerRoutes(app: Express): Promise<Server> {
     } catch (error) {
       console.error('Error syncing daily income:', error);
       res.status(500).json({ message: 'Failed to sync daily income' });
+    }
+  });
+  
+  // Find duplicate booking by phone, date and timeslot
+  app.get("/api/bookings/find-duplicate", isAuthenticated, async (req: any, res) => {
+    try {
+      const { phone, date, timeSlot } = req.query;
+      
+      if (!phone || !date || !timeSlot) {
+        return res.status(400).json({ error: "Missing required parameters" });
+      }
+      
+      const booking = await storage.getBookingByPhoneDateAndSlot(String(phone), String(date), String(timeSlot));
+      
+      return res.json({ booking });
+    } catch (error) {
+      console.error("Error finding duplicate booking:", error);
+      return res.status(500).json({ error: "Server error" });
     }
   });
 
@@ -1246,6 +1357,158 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(400).json({ message: 'Validation failed', details, errors: error.errors });
       }
       res.status(500).json({ message: "Failed to create booking", details: error?.message });
+    }
+  });
+
+  // Upsert booking endpoint for CSV imports
+  app.post("/api/bookings/upsert", isAuthenticated, async (req: any, res) => {
+    try {
+      console.log("Upsert booking request:", req.body);
+      const userId = req.user.claims.sub;
+      const raw = req.body || {};
+      
+      // Pre-normalize incoming payload (same as regular POST)
+      const str = (v: any) => (v === null || v === undefined) ? '' : String(v);
+      const trim = (v: any) => str(v).trim();
+      const isEmptyLike = (v: any) => {
+        const s = trim(v).toLowerCase();
+        return s === '' || s === 'n/a' || s === 'na' || s === 'null' || s === 'undefined' || s === '-' || s === '--';
+      };
+      const toNum = (v: any) => {
+        const n = Number(str(v).replace(/[^0-9.\-]/g, ''));
+        return isNaN(n) ? 0 : n;
+      };
+      const normalizeDate = (v: any) => {
+        const s = trim(v);
+        const m = s.match(/^([0-3]?\d)[-/]([0-1]?\d)[-/](\d{4})$/);
+        if (m) {
+          const dd = m[1].padStart(2, '0');
+          const mm = m[2].padStart(2, '0');
+          const yyyy = m[3];
+          return `${yyyy}-${mm}-${dd}`;
+        }
+        return s;
+      };
+
+      const pre: any = {
+        ...raw,
+      };
+      
+      // Fix customer name issue - only set to 'Walk-in' if truly empty
+      const hasValidName = !isEmptyLike(pre.customerName);
+      if (!hasValidName) {
+        pre.customerName = 'Walk-in';
+      }
+      
+      // Normalize date
+      if (pre.bookingDate) pre.bookingDate = normalizeDate(pre.bookingDate);
+      
+      // Coerce numeric fields
+      if (pre.guests !== undefined) pre.guests = toNum(pre.guests);
+      if (pre.totalAmount !== undefined) pre.totalAmount = toNum(pre.totalAmount);
+      if (pre.cashAmount !== undefined) pre.cashAmount = toNum(pre.cashAmount);
+      if (pre.upiAmount !== undefined) pre.upiAmount = toNum(pre.upiAmount);
+      if (pre.snacksAmount !== undefined) pre.snacksAmount = toNum(pre.snacksAmount);
+      if (pre.snacksCash !== undefined) pre.snacksCash = toNum(pre.snacksCash);
+      if (pre.snacksUpi !== undefined) pre.snacksUpi = toNum(pre.snacksUpi);
+      
+      // If total is missing but parts are present, set total
+      if ((!pre.totalAmount || pre.totalAmount === 0) && (pre.cashAmount || pre.upiAmount)) {
+        pre.totalAmount = toNum(pre.cashAmount) + toNum(pre.upiAmount);
+      }
+
+      const bookingData = insertBookingSchema.parse(pre);
+      console.log("Parsed booking data for upsert:", bookingData);
+
+      // Calculate repeat customer count if phone number is provided
+      let repeatCount = 0;
+      if (bookingData.phoneNumber) {
+        try {
+          const existingBookings = await storage.getBookingsByPhoneNumber(
+            bookingData.phoneNumber,
+          );
+          // For upsert, we need to exclude the current booking if updating
+          const existing = await storage.getBookingByPhoneDateAndSlot(
+            bookingData.phoneNumber,
+            bookingData.bookingDate,
+            bookingData.timeSlot
+          );
+          repeatCount = existing ? existingBookings.length - 1 : existingBookings.length;
+        } catch (error) {
+          console.warn("Error counting repeat bookings:", error);
+        }
+      }
+
+      // Add repeat count to booking data
+      const bookingDataWithRepeat = {
+        ...bookingData,
+        repeatCount,
+      };
+
+      // Validate that cash + UPI equals total amount
+      const totalPaid = bookingData.cashAmount + bookingData.upiAmount;
+      const snacksPaid = (bookingData.snacksCash || 0) + (bookingData.snacksUpi || 0);
+
+      if (Math.abs(totalPaid - bookingData.totalAmount) > 0.01) {
+        return res.status(400).json({ message: "Cash + UPI must equal total amount" });
+      }
+
+      if (Math.abs(snacksPaid - (bookingData.snacksAmount || 0)) > 0.01) {
+        return res.status(400).json({ message: "Snacks cash + UPI must equal snacks amount" });
+      }
+
+      // Ensure user exists in database
+      let creatorId = userId;
+      try {
+        let existingUser = await storage.getUser(userId);
+        if (!existingUser) {
+          await storage.upsertUser({
+            id: userId,
+            email: req.user.claims.email || "admin@rosae.com",
+            firstName: req.user.claims.first_name || req.user.claims.firstName || "Admin",
+            lastName: req.user.claims.last_name || req.user.claims.lastName || "User",
+            profileImageUrl: req.user.claims.profile_image_url || req.user.claims.profileImageUrl || null,
+            role: "admin",
+          });
+        }
+      } catch (dbError) {
+        console.error("Error ensuring user exists:", dbError);
+        // Try to find any admin user as fallback
+        const adminUsers = await storage.getAllUsers();
+        const adminUser = adminUsers.find((user) => user.role === "admin");
+        if (adminUser) {
+          creatorId = adminUser.id;
+        }
+      }
+
+      // Use upsert function from storage
+      const result = await storage.upsertBooking({
+        ...bookingDataWithRepeat,
+        createdBy: creatorId,
+      });
+
+      // Log activity
+      const action = result.action === 'updated' ? 'UPDATE' : 'CREATE';
+      const description = result.action === 'updated' 
+        ? `Updated booking for ${bookingData.theatreName}`
+        : `Created booking for ${bookingData.theatreName}`;
+        
+      await storage.logActivity(
+        creatorId,
+        action,
+        "BOOKING",
+        result.booking.id,
+        description,
+      );
+
+      res.json(result);
+    } catch (error: any) {
+      console.error("Error upserting booking:", error);
+      if (error.name === 'ZodError') {
+        const details = error.errors?.map((e: any) => `${e.path.join('.')}: ${e.message}`).join(', ');
+        return res.status(400).json({ message: 'Validation failed', details, errors: error.errors });
+      }
+      res.status(500).json({ message: "Failed to upsert booking", details: error?.message });
     }
   });
 

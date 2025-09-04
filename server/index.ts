@@ -65,6 +65,14 @@ app.use((req, res, next) => {
   // Initialize SQLite database
   initializeDatabase();
   
+  // Initialize Google tokens from environment if available
+  try { 
+    const { initializeGoogleTokens } = await import('./init-google-tokens'); 
+    await initializeGoogleTokens();
+  } catch (error) {
+    console.warn('Failed to initialize Google tokens:', error);
+  }
+  
   // Register webhook endpoints early
   try { const { registerWebhookRoutes } = await import('./routes'); registerWebhookRoutes(app); } catch {}
 

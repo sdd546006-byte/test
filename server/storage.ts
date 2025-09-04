@@ -4,7 +4,7 @@ import { db, execRaw } from "./db";
 import { 
   users, bookings, expenses, leaveApplications, activityLogs, 
   calendarEvents, salesReports, configurations, adSpends, dailyIncome, customerTickets, loginTracker,
-  leaveTypes, leaveBalances, notifications, feedbacks, followUps, refundRequests, leadInfos, revenueGoals, reviews, sessions
+  leaveTypes, leaveBalances, notifications, feedbacks, followUps, refundRequests, leadInfos, revenueGoals, reviews, sessions, googleTokens
 } from "@shared/schema";
 import bcrypt from "bcryptjs";
 import { randomUUID } from "crypto";
@@ -544,6 +544,47 @@ export const storage = {
       createdBy: data.createdBy || null,
     }).returning();
     return res[0];
+  },
+
+  async upsertBooking(data: any) {
+    // First, try to find an existing booking using phone number, date, and timeSlot
+    if (data.phoneNumber && data.bookingDate && data.timeSlot) {
+      const existing = await this.getBookingByPhoneDateAndSlot(
+        data.phoneNumber,
+        data.bookingDate,
+        data.timeSlot
+      );
+
+      if (existing) {
+        // Update existing booking
+        const updateData = {
+          theatreName: data.theatreName,
+          guests: Number(data.guests || existing.guests || 0),
+          customerName: data.customerName || existing.customerName,
+          totalAmount: Number(data.totalAmount || 0),
+          cashAmount: Number(data.cashAmount || 0),
+          upiAmount: Number(data.upiAmount || 0),
+          snacksAmount: Number(data.snacksAmount || 0),
+          snacksCash: Number(data.snacksCash || 0),
+          snacksUpi: Number(data.snacksUpi || 0),
+          isEighteenPlus: data.isEighteenPlus !== undefined ? data.isEighteenPlus : existing.isEighteenPlus,
+          visited: data.visited !== undefined ? data.visited : existing.visited,
+          repeatCount: Number(data.repeatCount || existing.repeatCount || 0),
+          updatedAt: new Date().toISOString(),
+        };
+
+        const result = await db.update(bookings)
+          .set(updateData)
+          .where(eq(bookings.id, existing.id))
+          .returning();
+        
+        return { booking: result[0], action: 'updated' };
+      }
+    }
+
+    // No existing booking found, create a new one
+    const result = await this.createBooking(data);
+    return { booking: result, action: 'created' };
   },
   
   async getAllBookings(page: number = 1, pageSize: number = 10, filters?: {
@@ -1966,5 +2007,56 @@ export const storage = {
       .returning();
 
     return updated[0];
+  },
+
+  // Google Tokens management
+  async getGoogleToken() {
+    try {
+      // Get the most recent token (there should only be one)
+      const token = await db.query.googleTokens.findFirst({
+        orderBy: [desc(googleTokens.updatedAt)]
+      });
+      return token;
+    } catch (error) {
+      console.error('Error getting Google token:', error);
+      return null;
+    }
+  },
+
+  async setGoogleToken(tokenData: {
+    access_token?: string;
+    refresh_token?: string;
+    expiry_date?: number;
+    token_type?: string;
+    scope?: string;
+  }) {
+    try {
+      // Delete any existing tokens first (we only need one set of tokens)
+      await db.delete(googleTokens);
+      
+      // Insert the new token
+      const result = await db.insert(googleTokens).values({
+        access_token: tokenData.access_token,
+        refresh_token: tokenData.refresh_token,
+        expiry_date: tokenData.expiry_date,
+        token_type: tokenData.token_type || 'Bearer',
+        scope: tokenData.scope,
+      }).returning();
+      
+      return result[0];
+    } catch (error) {
+      console.error('Error setting Google token:', error);
+      throw error;
+    }
+  },
+
+  async deleteGoogleToken() {
+    try {
+      await db.delete(googleTokens);
+      return true;
+    } catch (error) {
+      console.error('Error deleting Google token:', error);
+      throw error;
+    }
   },
 };

@@ -448,6 +448,22 @@ export const refundRequests = sqliteTable("refund_requests", {
   updatedAt: text("updated_at").default(sql`(CURRENT_TIMESTAMP)`),
 });
 
+// Google Tokens (for OAuth integration)
+export const googleTokens = sqliteTable("google_tokens", {
+  id: text("id").primaryKey().default(
+    sql`(hex(randomblob(4)) || '-' || hex(randomblob(2)) || '-4' ||
+         substr(hex(randomblob(2)),2) || '-' ||
+         substr('89ab',abs(random()) % 4 + 1, 1) || substr(hex(randomblob(2)),2) || '-' || hex(randomblob(6)) )`
+  ),
+  access_token: text("access_token"),
+  refresh_token: text("refresh_token"),
+  expiry_date: integer("expiry_date"),
+  token_type: text("token_type").default('Bearer'),
+  scope: text("scope"),
+  createdAt: text("created_at").default(sql`(CURRENT_TIMESTAMP)`),
+  updatedAt: text("updated_at").default(sql`(CURRENT_TIMESTAMP)`),
+});
+
 /* ---------------- SCHEMAS ---------------- */
 
 export const insertBookingSchema = createInsertSchema(bookings).omit({

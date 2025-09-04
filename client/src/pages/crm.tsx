@@ -69,6 +69,7 @@ export default function CRM() {
   const [activeTab, setActiveTab] = useState("details");
   const [followUpDate, setFollowUpDate] = useState("");
   const [followUpNote, setFollowUpNote] = useState("");
+  const [followUpPriority, setFollowUpPriority] = useState("medium");
   const [customerRating, setCustomerRating] = useState(5);
   const [loyaltyPoints, setLoyaltyPoints] = useState(0);
   
@@ -405,7 +406,7 @@ export default function CRM() {
   };
 
   // Schedule follow-up
-  const scheduleFollowUp = () => {
+  const scheduleFollowUp = async () => {
     if (!followUpDate || !followUpNote.trim()) {
       toast({
         title: "Follow-up Details Required",
@@ -415,13 +416,55 @@ export default function CRM() {
       return;
     }
 
-    toast({
-      title: "Follow-up Scheduled",
-      description: `Follow-up scheduled for ${formatDate(followUpDate)}. View all follow-ups in the Follow-ups section.`,
-    });
-    
-    setFollowUpDate("");
-    setFollowUpNote("");
+    if (!selectedBooking) {
+      toast({
+        title: "No Customer Selected",
+        description: "Please select a customer first",
+        variant: "destructive"
+      });
+      return;
+    }
+
+    try {
+      const response = await fetch('/api/follow-ups', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        credentials: 'include',
+        body: JSON.stringify({
+          bookingId: selectedBooking.id,
+          customerName: selectedBooking.customerName || 'Customer',
+          phoneNumber: selectedBooking.phoneNumber,
+          followUpDate: followUpDate,
+          note: followUpNote,
+          category: 'general',
+          type: 'feedback',
+        }),
+      });
+
+      if (!response.ok) {
+        throw new Error('Failed to create follow-up');
+      }
+
+      const result = await response.json();
+      
+      toast({
+        title: "Follow-up Scheduled",
+        description: `Follow-up scheduled for ${formatDate(followUpDate)}. View all follow-ups in the Follow-ups section.`,
+      });
+      
+      setFollowUpDate("");
+      setFollowUpNote("");
+      setFollowUpPriority("medium");
+    } catch (error) {
+      console.error('Error scheduling follow-up:', error);
+      toast({
+        title: "Error",
+        description: "Failed to schedule follow-up. Please try again.",
+        variant: "destructive"
+      });
+    }
   };
 
   // Open WhatsApp chat
@@ -1226,7 +1269,7 @@ export default function CRM() {
                           </div>
                           <div>
                             <Label className="text-gray-300">Priority</Label>
-                            <Select>
+                            <Select value={followUpPriority} onValueChange={setFollowUpPriority}>
                               <SelectTrigger className="bg-gray-700 border-gray-600">
                                 <SelectValue placeholder="Select priority" />
                               </SelectTrigger>

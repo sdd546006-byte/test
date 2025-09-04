@@ -12,7 +12,7 @@ import { BookingModal } from "@/components/booking-modal";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Badge } from "@/components/ui/badge";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
-import { Plus, Calendar, Users, IndianRupee, Search, X, Edit, Phone, ChevronLeft, ChevronRight, Printer } from "lucide-react";
+import { Plus, Calendar, Users, IndianRupee, Search, X, Edit, Phone, ChevronLeft, ChevronRight, Printer, RefreshCcw } from "lucide-react";
 import { ReviewModal } from '@/components/review-modal';
 
 export default function Bookings() {
@@ -106,6 +106,36 @@ export default function Bookings() {
       toast({
         title: "Error",
         description: error.message || "Failed to update booking",
+        variant: "destructive",
+      });
+    },
+  });
+
+  // Calendar sync mutation
+  const calendarSyncMutation = useMutation({
+    mutationFn: async () => {
+      return await apiRequest("POST", "/api/calendar/sync", {});
+    },
+    onSuccess: (data) => {
+      if (data.ok) {
+        toast({
+          title: "Calendar Sync Complete",
+          description: `Scanned ${data.scanned || 0}, created ${data.created || 0}, updated ${data.updated || 0}`,
+        });
+        queryClient.invalidateQueries({ queryKey: ["/api/bookings"] });
+        refetch();
+      } else {
+        toast({
+          title: "Calendar Sync Failed",
+          description: data.message || "Unknown error occurred",
+          variant: "destructive",
+        });
+      }
+    },
+    onError: (error: Error) => {
+      toast({
+        title: "Calendar Sync Error",
+        description: error.message || "Failed to sync calendar",
         variant: "destructive",
       });
     },
@@ -416,25 +446,82 @@ export default function Bookings() {
                     headers.forEach((h, i) => rec[h] = cols[i]);
                     return rec;
                   });
-                  const mapped = rows.map((r: any) => ({
-                    theatreName: r.theatreName || r.Theatre || r.theatre || '',
-                    timeSlot: r.timeSlot || r.TimeSlot || r.slot || '',
-                    guests: Number(r.guests || r.Guests || 0),
-                    customerName: r.customerName || r.CustomerName || r.name || '',
-                    phoneNumber: r.phoneNumber || r.Phone || r.phone || '',
-                    totalAmount: Number(r.totalAmount || r.Total || 0),
-                    cashAmount: Number(r.cashAmount || r.Cash || 0),
-                    upiAmount: Number(r.upiAmount || r.UPI || 0),
-                    snacksAmount: Number(r.snacksAmount || r.Snacks || 0),
-                    snacksCash: Number(r.snacksCash || 0),
-                    snacksUpi: Number(r.snacksUpi || 0),
-                    bookingDate: r.bookingDate || r.Date || '',
-                    isEighteenPlus: String(r.isEighteenPlus || r["18+"] || 'true') === 'true',
-                    repeatCount: Number(r.repeatCount || 0),
-                  }));
+                  const pick = (obj: any, keys: string[]) => {
+                    for (const k of keys) {
+                      if (k in obj) {
+                        const val = String(obj[k] ?? '').trim();
+                        if (val && val.toLowerCase() !== 'n/a' && val !== '-') return val;
+                      }
+                    }
+                    return '';
+                  };
+                  
+                  const toNumber = (v: any) => {
+                    const n = Number(String(v ?? '').replace(/[^0-9.\-]/g, ''));
+                    return isNaN(n) ? 0 : n;
+                  };
+                  
+                  const toBool = (v: any) => {
+                    const s = String(v ?? '').trim().toLowerCase();
+                    return s === 'true' || s === 'yes' || s === 'y' || s === '1';
+                  };
 
-                  for (const m of mapped) await apiRequest('POST', '/api/bookings', m);
-                  toast({ title: 'Import complete', description: `${mapped.length} bookings imported` });
+                  const mapped = rows.map((r: any) => {
+                    const theatreName = pick(r, ['theatreName','Theatre','theatre','Theater']);
+                    const timeSlot = pick(r, ['timeSlot','TimeSlot','Time Slot','slot','Slot']);
+                    const guests = toNumber(pick(r, ['guests','Guests','Guest']));
+                    let customerName = pick(r, ['customerName','CustomerName','Customer Name','name','Name']);
+                    const phoneRaw = pick(r, ['phoneNumber','Phone','phone','PhoneNumber']);
+                    const phoneNumber = phoneRaw ? phoneRaw.replace(/[^0-9+]/g, '') : '';
+                    const totalAmount = toNumber(pick(r, ['totalAmount','Total','Total Amount','Amount']));
+                    const cashAmount = toNumber(pick(r, ['cashAmount','Cash','cash']));
+                    const upiAmount = toNumber(pick(r, ['upiAmount','UPI','upi']));
+                    const snacksAmount = toNumber(pick(r, ['snacksAmount','Snacks','snacks']));
+                    const snacksCash = toNumber(pick(r, ['snacksCash','Snacks Cash']));
+                    const snacksUpi = toNumber(pick(r, ['snacksUpi','Snacks UPI']));
+                    const bookingDate = pick(r, ['bookingDate','Date','date']);
+                    const isEighteenPlus = toBool(pick(r, ['isEighteenPlus','18+','18Plus']));
+                    const repeatCount = toNumber(pick(r, ['repeatCount','Repeat Count']));
+                    
+                    // Only set to Walk-in if truly empty
+                    if (!customerName || customerName.toLowerCase() === 'n/a') {
+                      customerName = 'Walk-in';
+                    }
+                    
+                    return {
+                      theatreName,
+                      timeSlot,
+                      guests: guests > 0 ? guests : 1,
+                      customerName,
+                      phoneNumber: phoneNumber || undefined,
+                      totalAmount,
+                      cashAmount,
+                      upiAmount,
+                      snacksAmount,
+                      snacksCash,
+                      snacksUpi,
+                      bookingDate,
+                      isEighteenPlus,
+                      repeatCount,
+                    };
+                  });
+
+                  let createdCount = 0;
+                  let updatedCount = 0;
+                  
+                  for (const m of mapped) {
+                    const result = await apiRequest('POST', '/api/bookings/upsert', m);
+                    if (result.action === 'created') {
+                      createdCount++;
+                    } else if (result.action === 'updated') {
+                      updatedCount++;
+                    }
+                  }
+                  
+                  toast({ 
+                    title: 'Import complete', 
+                    description: `${createdCount} bookings created, ${updatedCount} bookings updated` 
+                  });
                   queryClient.invalidateQueries({ queryKey: ['/api/bookings'] });
                   refetch();
                 } catch (err: any) {
@@ -452,6 +539,18 @@ export default function Bookings() {
               className="border-blue-600/50 text-blue-300 hover:bg-blue-600/20"
             >
               Export
+            </Button>
+
+            {/* Sync from Calendar */}
+            <Button 
+              variant="outline"
+              onClick={() => calendarSyncMutation.mutate()}
+              disabled={calendarSyncMutation.isPending}
+              className="border-purple-600/50 text-purple-300 hover:bg-purple-600/20 disabled:opacity-50"
+              data-testid="button-sync-calendar"
+            >
+              <RefreshCcw className={`mr-2 w-4 h-4 ${calendarSyncMutation.isPending ? 'animate-spin' : ''}`} />
+              {calendarSyncMutation.isPending ? 'Syncing...' : 'Sync from Calendar'}
             </Button>
 
             {/* New Booking */}
@@ -1017,27 +1116,35 @@ export default function Bookings() {
 
                               // Map to booking format expected by API (tolerant to exported headers)
                               const mapped = rows.map((r: any) => {
-                                const theatreName = pick(r, ['theatreName','Theatre','theatre']);
-                                const timeSlot = pick(r, ['timeSlot','TimeSlot','Time Slot','slot']);
-                                const guests = toNumber(pick(r, ['guests','Guests']));
-                                let customerName = pick(r, ['customerName','CustomerName','Customer Name','name']);
-                                const phoneRaw = pick(r, ['phoneNumber','Phone','phone']);
-                                const phoneNumber = phoneRaw ? phoneRaw.replace(/[^0-9]/g, '') : '';
-                                let totalAmount = toNumber(pick(r, ['totalAmount','Total','Total Amount']));
-                                const cashAmount = toNumber(pick(r, ['cashAmount','Cash']));
-                                const upiAmount = toNumber(pick(r, ['upiAmount','UPI']));
-                                const snacksAmount = toNumber(pick(r, ['snacksAmount','Snacks','Snacks Total']));
-                                const snacksCash = toNumber(pick(r, ['snacksCash','Snacks Cash']));
-                                const snacksUpi = toNumber(pick(r, ['snacksUpi','Snacks UPI']));
-                                const bookingDate = normalizeDate(pick(r, ['bookingDate','Date']));
-                                const isEighteenPlus = toBool(pick(r, ['isEighteenPlus','18+']));
-                                const repeatCount = toNumber(pick(r, ['repeatCount','Repeat Count']));
+                                const theatreName = pick(r, ['theatreName','Theatre','theatre','Theater']);
+                                const timeSlot = pick(r, ['timeSlot','TimeSlot','Time Slot','slot','Slot','Time','time']);
+                                const guests = toNumber(pick(r, ['guests','Guests','Guest','guest']));
+                                let customerName = pick(r, ['customerName','CustomerName','Customer Name','name','Name','Customer']);
+                                const phoneRaw = pick(r, ['phoneNumber','Phone','phone','PhoneNumber','Mobile','mobile']);
+                                const phoneNumber = phoneRaw ? phoneRaw.replace(/[^0-9+]/g, '') : '';
+                                let totalAmount = toNumber(pick(r, ['totalAmount','Total','Total Amount','Amount','amount']));
+                                const cashAmount = toNumber(pick(r, ['cashAmount','Cash','cash','Cash Amount']));
+                                const upiAmount = toNumber(pick(r, ['upiAmount','UPI','upi','UPI Amount']));
+                                const snacksAmount = toNumber(pick(r, ['snacksAmount','Snacks','Snacks Total','snacks','SnacksAmount']));
+                                const snacksCash = toNumber(pick(r, ['snacksCash','Snacks Cash','SnacksCash','snacksCash']));
+                                const snacksUpi = toNumber(pick(r, ['snacksUpi','Snacks UPI','SnacksUPI','snacksUpi']));
+                                const bookingDate = normalizeDate(pick(r, ['bookingDate','Date','date','BookingDate']));
+                                const isEighteenPlus = toBool(pick(r, ['isEighteenPlus','18+','18Plus','adult','Adult']));
+                                const repeatCount = toNumber(pick(r, ['repeatCount','Repeat Count','RepeatCount','repeat']));
+                                const visited = toBool(pick(r, ['visited','Visited','Visit','visit']));
 
                                 // Defaults and fixes
-                                if (!customerName) customerName = 'Walk-in';
+                                // Only set to Walk-in if truly empty (don't override valid names)
+                                if (isEmptyLike(customerName)) customerName = 'Walk-in';
+                                
                                 const paid = cashAmount + upiAmount;
                                 if (!totalAmount && paid > 0) totalAmount = paid; // align with server validation
                                 const finalGuests = guests > 0 ? guests : 1;
+
+                                // Ensure we have required fields for duplicate checking
+                                if (!phoneNumber && !bookingDate && !timeSlot) {
+                                  console.warn('Row missing key fields for duplicate detection:', r);
+                                }
 
                                 return {
                                   theatreName,
@@ -1053,18 +1160,36 @@ export default function Bookings() {
                                   snacksUpi,
                                   bookingDate,
                                   isEighteenPlus: typeof isEighteenPlus === 'boolean' ? isEighteenPlus : true,
+                                  visited: typeof visited === 'boolean' ? visited : true,
                                   repeatCount,
                                 };
                               });
 
-                              // Send in small parallel batches for speed and stability
-                              const concurrency = 10;
+                              // Send in small parallel batches for speed and stability using upsert
+                              const concurrency = 5; // Reduced concurrency for upsert operations
+                              let createdCount = 0;
+                              let updatedCount = 0;
+                              
                               for (let i = 0; i < mapped.length; i += concurrency) {
                                 const batch = mapped.slice(i, i + concurrency);
-                                await Promise.all(batch.map((m) => apiRequest('POST', '/api/bookings', m)));
+                                const results = await Promise.all(
+                                  batch.map((m) => apiRequest('POST', '/api/bookings/upsert', m))
+                                );
+                                
+                                // Count created vs updated
+                                results.forEach((result) => {
+                                  if (result.action === 'created') {
+                                    createdCount++;
+                                  } else if (result.action === 'updated') {
+                                    updatedCount++;
+                                  }
+                                });
                               }
 
-                              toast({ title: 'Import complete', description: `${mapped.length} bookings imported` });
+                              toast({ 
+                                title: 'Import complete', 
+                                description: `${createdCount} bookings created, ${updatedCount} bookings updated` 
+                              });
                               queryClient.invalidateQueries({ queryKey: ['/api/bookings'] });
                               refetch();
                             } catch (err: any) {

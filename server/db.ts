@@ -475,6 +475,22 @@ export function initializeDatabase() {
       created_at TEXT DEFAULT CURRENT_TIMESTAMP,
       FOREIGN KEY (user_id) REFERENCES users(id)
     );
+
+    -- Google tokens for OAuth integration
+    CREATE TABLE IF NOT EXISTS google_tokens (
+      id TEXT PRIMARY KEY DEFAULT (
+        hex(randomblob(4)) || '-' || hex(randomblob(2)) || '-4' ||
+        substr(hex(randomblob(2)),2) || '-' ||
+        substr('89ab',abs(random()) % 4 + 1, 1) || substr(hex(randomblob(2)),2) || '-' || hex(randomblob(6))
+      ),
+      access_token TEXT,
+      refresh_token TEXT,
+      expiry_date INTEGER,
+      token_type TEXT DEFAULT 'Bearer',
+      scope TEXT,
+      created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+      updated_at TEXT DEFAULT CURRENT_TIMESTAMP
+    );
   `);
 
   // Ensure daily_income has adjusted columns (for existing DBs)
