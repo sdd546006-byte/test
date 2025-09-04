@@ -153,13 +153,52 @@ export default function FeedbackManagementPage() {
           </div>
           <div className="flex items-center gap-2">
             <Button variant="outline" onClick={async () => {
-              const params = new URLSearchParams();
-              if (filters.collected) params.set("collected", filters.collected);
-              if (filters.theatreName) params.set("theatreName", filters.theatreName);
-              if (filters.date) params.set("date", filters.date);
-              if (filters.timeSlot) params.set("timeSlot", filters.timeSlot);
-              const url = `/api/feedbacks/export?${params.toString()}`;
-              window.open(url, '_blank');
+              try {
+                const params = new URLSearchParams();
+                if (filters.collected) params.set("collected", filters.collected);
+                if (filters.theatreName) params.set("theatreName", filters.theatreName);
+                if (filters.date) params.set("date", filters.date);
+                if (filters.timeSlot) params.set("timeSlot", filters.timeSlot);
+                
+                const response = await fetch(`/api/feedbacks/export?${params.toString()}`, {
+                  credentials: 'include'
+                });
+                
+                if (!response.ok) {
+                  throw new Error('Export failed');
+                }
+                
+                const blob = await response.blob();
+                const url = window.URL.createObjectURL(blob);
+                const link = document.createElement('a');
+                link.href = url;
+                
+                // Generate filename based on filters
+                let filename = 'feedbacks';
+                if (filters.theatreName) filename += `_${filters.theatreName}`;
+                if (filters.date) filename += `_${filters.date}`;
+                if (filters.timeSlot) filename += `_${filters.timeSlot}`;
+                if (filters.collected) filename += `_${filters.collected === 'true' ? 'collected' : 'not-collected'}`;
+                filename += '.csv';
+                
+                link.setAttribute('download', filename);
+                link.style.visibility = 'hidden';
+                document.body.appendChild(link);
+                link.click();
+                document.body.removeChild(link);
+                window.URL.revokeObjectURL(url);
+                
+                toast({
+                  title: "Success",
+                  description: "Feedbacks exported successfully"
+                });
+              } catch (error) {
+                toast({
+                  title: "Error",
+                  description: "Failed to export feedbacks",
+                  variant: "destructive"
+                });
+              }
             }}>
               <Download className="w-4 h-4 mr-2"/> Export CSV
             </Button>

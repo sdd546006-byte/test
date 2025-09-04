@@ -236,31 +236,54 @@ export default function Expenses() {
     createExpenseMutation.mutate(expenseData);
   };
 
-  const handleExport = async (category?: string) => {
+  const handleExport = () => {
     try {
-      const params = category ? `?category=${category}` : '';
-      const response = await fetch(`/api/expenses/export${params}`, {
-        credentials: 'include'
-      });
-
-      if (response.ok) {
-        const blob = await response.blob();
-        const url = window.URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = `expenses${category ? `_${category}` : ''}.csv`;
-        document.body.appendChild(a);
-        a.click();
-        window.URL.revokeObjectURL(url);
-        document.body.removeChild(a);
-
-        toast({
-          title: "Success",
-          description: "Expenses exported successfully",
-        });
-      } else {
-        throw new Error('Export failed');
+      // Use client-side filtering to export all filtered data (not just current page)
+      let exportData = [...filteredExpenses];
+      
+      const headers = ['Date', 'Category', 'Description', 'Created By', 'Amount', 'Payment Method'];
+      const csvData = [
+        headers,
+        ...exportData.map(expense => [
+          formatDate(expense.expenseDate),
+          expense.category,
+          expense.description,
+          expense.creatorName || 'Unknown',
+          expense.amount,
+          getPaidViaLabel(expense)
+        ]),
+        ['TOTAL', '', '', '', totalExpenses, '']
+      ];
+      
+      const csvContent = csvData.map(row => row.map(cell => `"${cell}"`).join(',')).join('\n');
+      const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+      const link = document.createElement('a');
+      const url = URL.createObjectURL(blob);
+      link.setAttribute('href', url);
+      
+      // Generate filename based on active filters
+      let filename = 'expenses';
+      if (selectedCategory) filename += `_${selectedCategory}`;
+      if (selectedCreator) filename += `_${selectedCreator}`;
+      if (dateRange.startDate && dateRange.endDate) {
+        filename += `_${dateRange.startDate}_to_${dateRange.endDate}`;
+      } else if (dateRange.startDate) {
+        filename += `_from_${dateRange.startDate}`;
+      } else if (dateRange.endDate) {
+        filename += `_until_${dateRange.endDate}`;
       }
+      filename += '.csv';
+      
+      link.setAttribute('download', filename);
+      link.style.visibility = 'hidden';
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      
+      toast({
+        title: "Success",
+        description: "Expenses exported successfully",
+      });
     } catch (error) {
       toast({
         title: "Error",

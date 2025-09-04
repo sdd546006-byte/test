@@ -56,20 +56,27 @@ function parseEventToBooking(summary: string, description: string = ''): ParsedB
           phone = phoneMatch[1];
         }
         
-        // Look for customer name after "Booking:" or near "Paid"
+        // Look for customer name after "Booking:" with better handling of Paid: suffix
         if (line.toLowerCase().includes('booking:')) {
-          const bookingMatch = line.match(/booking:\s*(.+)$/i);
+          const bookingMatch = line.match(/booking:\s*(.+?)(?:\s+paid\s*[::]|$)/i);
           if (bookingMatch) {
             customerName = bookingMatch[1].trim();
           }
         }
         
-        // Enhanced parsing for inline format like "Bhavana Paid :750.00,pending:429"
-        // Look for pattern: Name + Paid/paid + amount + optional pending
-        const inlinePaymentMatch = line.match(/^(.+?)\s+paid\s*[:\s]\s*(\d+(?:\.\d+)?)\s*(?:cash)?(?:[,\s]*pending[:\s]\s*(\d+(?:\.\d+)?))?/i);
+        // Enhanced parsing for inline format like "Bhavana Paid :750.00,pending:429" or "COSMOS Booking: Akhil Paid: 750.00, pending : 1019"
+        // First try to extract customer name from "Booking: Name Paid:" format
+        const bookingPaidMatch = line.match(/booking:\s*(.+?)\s+paid:/i);
+        if (bookingPaidMatch) {
+          customerName = bookingPaidMatch[1].trim();
+        }
+        
+        // Look for pattern: Name + Paid/paid + amount + optional pending (for simpler formats)
+        const inlinePaymentMatch = line.match(/^(.+?)\s+paid\s*[:\s]\s*(\d+(?:\.\d+)?)\s*(?:cash)?(?:[,\s]*pending\s*[:\s]\s*(\d+(?:\.\d+)?))?/i);
         if (inlinePaymentMatch) {
           const [, name, paidAmount, pendingAmount] = inlinePaymentMatch;
-          if (name && name.trim().length > 1) {
+          // Only use the name from inline match if we haven't already found one from booking format
+          if (name && name.trim().length > 1 && customerName === 'Walk-in') {
             customerName = name.trim();
           }
           const paid = parseFloat(paidAmount);
@@ -95,7 +102,7 @@ function parseEventToBooking(summary: string, description: string = ''): ParsedB
             upiAmount = parseFloat(upiMatch[1]);
           }
           
-          const pendingMatch = line.match(/pending:\s*(\d+(?:\.\d+)?)/i);
+          const pendingMatch = line.match(/pending\s*:\s*(\d+(?:\.\d+)?)/i);
           if (pendingMatch) {
             pending = parseFloat(pendingMatch[1]);
           }
@@ -263,6 +270,21 @@ export function testEventParsing() {
         upiAmount: 750,
         totalAmount: 1179,
         pending: 429
+      }
+    },
+    // COSMOS Booking format with Akhil
+    {
+      summary: 'COSMOS',
+      description: '2 guests\nCOSMOS Booking: Akhil Paid: 750.00, pending : 1019\n+91 861-8475181',
+      expected: {
+        theatreName: 'COSMOS',
+        customerName: 'Akhil',
+        guests: 2,
+        phone: '8618475181',
+        cashAmount: 0,
+        upiAmount: 750,
+        totalAmount: 1769,
+        pending: 1019
       }
     }
   ];

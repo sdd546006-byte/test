@@ -93,8 +93,7 @@ export default function DailyIncomePage() {
     paymentType: 'all'
   });
 
-  // UX: compact currency toggle (default ON)
-  const [compactCurrency, setCompactCurrency] = useState(true);
+  // Note: compact currency toggle removed - always use full currency format
 
   const form = useForm({
     resolver: zodResolver(insertDailyIncomeSchema),
@@ -483,17 +482,6 @@ export default function DailyIncomePage() {
             >
               <FileSpreadsheet className="w-4 h-4 mr-2"/> Export CSV
             </Button>
-            <div className="flex items-center gap-2 border border-gray-600 rounded px-3 py-2 text-sm">
-              <EyeOff className="w-4 h-4 text-gray-400" />
-              <span className="text-gray-300">Compact numbers</span>
-              <input
-                type="checkbox"
-                className="accent-rosae-red"
-                checked={compactCurrency}
-                onChange={(e) => setCompactCurrency(e.target.checked)}
-                title="Toggle compact INR format"
-              />
-            </div>
             <Button
               variant="outline"
               className="border-gray-600 hover:border-gray-500 hover:bg-gray-700/50"
@@ -617,35 +605,35 @@ export default function DailyIncomePage() {
           />
           <KpiCard 
             title="Gross Cash" 
-            value={INR(kpis.totalCash, compactCurrency)} 
+            value={INR(kpis.totalCash, false)} 
             subtitle="Cash received (gross)"
             icon={Banknote}
             color="text-green-400"
           />
           <KpiCard 
             title="Gross UPI" 
-            value={INR(kpis.totalUpi, compactCurrency)} 
+            value={INR(kpis.totalUpi, false)} 
             subtitle="UPI received (gross)"
             icon={CreditCard}
             color="text-purple-400"
           />
           <KpiCard 
             title="Other" 
-            value={INR(kpis.totalOther, compactCurrency)} 
+            value={INR(kpis.totalOther, false)} 
             subtitle="Other payments"
             icon={Wallet}
             color="text-orange-400"
           />
           <KpiCard 
             title="Net Total" 
-            value={INR(kpis.netTotal, compactCurrency)} 
-            subtitle={`Gross ${INR(kpis.grossTotal, compactCurrency)} − Refunds ${INR(kpis.totalRefunds, compactCurrency)}`}
+            value={INR(kpis.netTotal, false)} 
+            subtitle={`Gross ${INR(kpis.grossTotal, false)} − Refunds ${INR(kpis.totalRefunds, false)}`}
             icon={IndianRupee}
             color="text-yellow-400"
           />
           <KpiCard 
             title="Avg/Show" 
-            value={INR(kpis.avgPerShow, compactCurrency)} 
+            value={INR(kpis.avgPerShow, false)}
             subtitle="Average per show (net)"
             icon={TrendingUp}
             color="text-cyan-400"
@@ -746,14 +734,14 @@ export default function DailyIncomePage() {
                         <TableCell className="text-white text-center">
                           <Badge className="rosae-badge-info">{record.adjustedShows ?? record.numberOfShows}</Badge>
                         </TableCell>
-                        <TableCell className="text-green-400 font-medium text-right whitespace-nowrap tabular-nums">{INR(record.cashReceived, compactCurrency)}</TableCell>
-                        <TableCell className="text-purple-400 font-medium text-right whitespace-nowrap tabular-nums">{INR(record.upiReceived, compactCurrency)}</TableCell>
-                        <TableCell className="text-orange-400 font-medium text-right whitespace-nowrap tabular-nums">{INR(record.otherPayments, compactCurrency)}</TableCell>
-                        <TableCell className="text-yellow-400 font-bold text-right text-lg whitespace-nowrap tabular-nums">{INR(record.totalIncome, compactCurrency)}</TableCell>
-                        <TableCell className="text-red-400 font-bold text-right whitespace-nowrap tabular-nums">{INR(record.refundTotal || 0, compactCurrency)}</TableCell>
-                        <TableCell className="text-green-300 font-bold text-right whitespace-nowrap tabular-nums">{INR(record.netIncome, compactCurrency)}</TableCell>
+                        <TableCell className="text-green-400 font-medium text-right whitespace-nowrap tabular-nums">{INR(record.cashReceived, false)}</TableCell>
+                        <TableCell className="text-purple-400 font-medium text-right whitespace-nowrap tabular-nums">{INR(record.upiReceived, false)}</TableCell>
+                        <TableCell className="text-orange-400 font-medium text-right whitespace-nowrap tabular-nums">{INR(record.otherPayments, false)}</TableCell>
+                        <TableCell className="text-yellow-400 font-bold text-right text-lg whitespace-nowrap tabular-nums">{INR(record.totalIncome, false)}</TableCell>
+                        <TableCell className="text-red-400 font-bold text-right whitespace-nowrap tabular-nums">{INR(record.refundTotal || 0, false)}</TableCell>
+                        <TableCell className="text-green-300 font-bold text-right whitespace-nowrap tabular-nums">{INR(record.netIncome, false)}</TableCell>
                         <TableCell className="text-cyan-400 font-medium text-right whitespace-nowrap tabular-nums">
-                          {fmt(record.avgPerShow) !== "—" ? INR(record.avgPerShow, compactCurrency) : "—"}
+                          {fmt(record.avgPerShow) !== "—" ? INR(record.avgPerShow, false) : "—"}
                         </TableCell>
                         <TableCell className="text-gray-300 max-w-xs">
                           <div className="truncate" title={record.notes || ""}>

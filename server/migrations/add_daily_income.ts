@@ -26,18 +26,7 @@ export async function addDailyIncomeTable() {
     
     console.log("daily_income table created successfully");
     
-    // Insert sample data for testing
-    console.log("Inserting sample data...");
-    
-    await db.execute(`
-      INSERT OR IGNORE INTO daily_income (
-        date, number_of_shows, cash_received, upi_received, other_payments, notes
-      ) VALUES 
-      ('2025-08-30', 3, 5000, 3000, 2000, 'Weekend shows'),
-      ('2025-08-31', 2, 4000, 2500, 0, 'Weekday low')
-    `);
-    
-    console.log("Sample data inserted successfully");
+    // Note: Sample data insertion removed - users should create their own records
     
   } catch (error) {
     console.error("Error creating daily_income table:", error);

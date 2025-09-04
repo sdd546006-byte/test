@@ -231,185 +231,255 @@ export default function Bookings() {
   };
 
   // Export to Excel (CSV for now; can switch to xlsx later)
-  const exportBookingsToExcel = () => {
-    const headers = [
-      'Date','Customer Name','Theatre','Time Slot','Guests','Phone','18+','Visited','Repeat Count','Total Amount','Cash','UPI','Snacks Total','Snacks Cash','Snacks UPI','Created By','Status'
-    ];
-
-    const rows = currentBookings.map((b: any) => {
-      const status = (() => {
-        const total = Number(b.totalAmount || 0);
-        const paid = Number(b.cashAmount || 0) + Number(b.upiAmount || 0);
-        const refundStatus = b.refundStatus as string | undefined;
-        const refundAmount = Number(b.refundAmount || 0);
-        if (refundStatus === 'approved' && refundAmount > 0) return refundAmount >= total - 0.01 ? 'Full Refund' : 'Partial Refund';
-        if (refundStatus === 'pending') return 'Refund Pending';
-        if (paid >= total - 0.01) return 'Full Payment';
-        return 'Partial Payment';
-      })();
-
-      return [
-        b.bookingDate,
-        b.customerName || 'N/A',
-        b.theatreName,
-        b.timeSlot,
-        b.guests,
-        b.phoneNumber || 'N/A',
-        b.isEighteenPlus ? 'Yes' : 'No',
-        b.visited ? 'Yes' : 'No',
-        b.repeatCount || 0,
-        Number(b.totalAmount || 0),
-        Number(b.cashAmount || 0),
-        Number(b.upiAmount || 0),
-        Number(b.snacksAmount || 0),
-        Number(b.snacksCash || 0),
-        Number(b.snacksUpi || 0),
-        (b.createdByName || b.createdByEmail || b.createdBy) ?? 'System',
-        status
+  const exportBookingsToExcel = async () => {
+    try {
+      // Fetch ALL filtered bookings, not just current page
+      const params = new URLSearchParams({
+        page: "1",
+        pageSize: "10000", // Large number to get all records
+        ...(dateFilter && { dateFilter }),
+        ...(phoneFilter && { phoneFilter }),
+        ...(bookingDateFilter && { bookingDateFilter }),
+        ...(repeatCountFilter && { repeatCountFilter })
+      });
+      
+      const response = await fetch(`/api/bookings?${params}`);
+      if (!response.ok) throw new Error('Failed to fetch bookings');
+      const allData = await response.json();
+      const allBookings = allData?.bookings || [];
+      
+      // Apply date range filter if set
+      let bookingsToExport = allBookings;
+      if (startDateFilter && endDateFilter) {
+        bookingsToExport = allBookings.filter((booking: any) => {
+          const bookingDate = new Date(booking.bookingDate);
+          const startDate = new Date(startDateFilter);
+          const endDate = new Date(endDateFilter);
+          return bookingDate >= startDate && bookingDate <= endDate;
+        });
+      }
+      
+      const headers = [
+        'Date','Customer Name','Theatre','Time Slot','Guests','Phone','18+','Visited','Repeat Count','Total Amount','Cash','UPI','Snacks Total','Snacks Cash','Snacks UPI','Created By','Status'
       ];
-    });
 
-    const csv = [headers.join(','), ...rows.map(r => r.map((v) => {
-      const s = String(v ?? '');
-      return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
-    }).join(','))].join('\n');
+      const rows = bookingsToExport.map((b: any) => {
+        const status = (() => {
+          const total = Number(b.totalAmount || 0);
+          const paid = Number(b.cashAmount || 0) + Number(b.upiAmount || 0);
+          const refundStatus = b.refundStatus as string | undefined;
+          const refundAmount = Number(b.refundAmount || 0);
+          if (refundStatus === 'approved' && refundAmount > 0) return refundAmount >= total - 0.01 ? 'Full Refund' : 'Partial Refund';
+          if (refundStatus === 'pending') return 'Refund Pending';
+          if (paid >= total - 0.01) return 'Full Payment';
+          return 'Partial Payment';
+        })();
 
-    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `bookings-${new Date().toISOString().slice(0,10)}.csv`;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    URL.revokeObjectURL(url);
+        return [
+          b.bookingDate,
+          b.customerName || 'N/A',
+          b.theatreName,
+          b.timeSlot,
+          b.guests,
+          b.phoneNumber || 'N/A',
+          b.isEighteenPlus ? 'Yes' : 'No',
+          b.visited ? 'Yes' : 'No',
+          b.repeatCount || 0,
+          Number(b.totalAmount || 0),
+          Number(b.cashAmount || 0),
+          Number(b.upiAmount || 0),
+          Number(b.snacksAmount || 0),
+          Number(b.snacksCash || 0),
+          Number(b.snacksUpi || 0),
+          (b.createdByName || b.createdByEmail || b.createdBy) ?? 'System',
+          status
+        ];
+      });
+
+      const csv = [headers.join(','), ...rows.map(r => r.map((v) => {
+        const s = String(v ?? '');
+        return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+      }).join(','))].join('\n');
+
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      const dateRangeStr = startDateFilter && endDateFilter ? `-${startDateFilter}-to-${endDateFilter}` : '';
+      a.download = `bookings${dateRangeStr}-${new Date().toISOString().slice(0,10)}.csv`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      
+      toast({
+        title: "Export Complete",
+        description: `Exported ${bookingsToExport.length} bookings to CSV`,
+      });
+    } catch (error) {
+      console.error('Export error:', error);
+      toast({
+        title: "Export Failed", 
+        description: "Failed to export bookings",
+        variant: "destructive"
+      });
+    }
   };
 
   const totalPages = data?.pagination?.totalPages || 0;
   const currentBookings = data?.bookings || [];
 
   // Print functionality
-  const handlePrint = () => {
-    let bookingsToPrint = currentBookings;
-    
-    // Apply date range filter if set
-    if (startDateFilter && endDateFilter) {
-      bookingsToPrint = currentBookings.filter((booking: any) => {
-        const bookingDate = new Date(booking.bookingDate);
-        const startDate = new Date(startDateFilter);
-        const endDate = new Date(endDateFilter);
-        return bookingDate >= startDate && bookingDate <= endDate;
+  const handlePrint = async () => {
+    try {
+      // Fetch ALL filtered bookings, not just current page
+      const params = new URLSearchParams({
+        page: "1",
+        pageSize: "10000", // Large number to get all records
+        ...(dateFilter && { dateFilter }),
+        ...(phoneFilter && { phoneFilter }),
+        ...(bookingDateFilter && { bookingDateFilter }),
+        ...(repeatCountFilter && { repeatCountFilter })
       });
-    }
+      
+      const response = await fetch(`/api/bookings?${params}`);
+      if (!response.ok) throw new Error('Failed to fetch bookings');
+      const allData = await response.json();
+      const allBookings = allData?.bookings || [];
+      
+      // Apply date range filter if set
+      let bookingsToPrint = allBookings;
+      if (startDateFilter && endDateFilter) {
+        bookingsToPrint = allBookings.filter((booking: any) => {
+          const bookingDate = new Date(booking.bookingDate);
+          const startDate = new Date(startDateFilter);
+          const endDate = new Date(endDateFilter);
+          return bookingDate >= startDate && bookingDate <= endDate;
+        });
+      }
 
-    // Create print content
-    const printContent = `
-      <html>
-        <head>
-          <title>ROSAE Theatre Bookings Report</title>
-          <style>
-            body { font-family: Arial, sans-serif; margin: 20px; }
-            h1 { color: #dc2626; text-align: center; margin-bottom: 20px; }
-            .date-range { text-align: center; margin-bottom: 20px; color: #666; }
-            table { width: 100%; border-collapse: collapse; margin-top: 20px; }
-            th, td { border: 1px solid #ddd; padding: 8px; text-align: left; }
-            th { background-color: #f2f2f2; font-weight: bold; }
-            tr:nth-child(even) { background-color: #f9f9f9; }
-            .status { padding: 2px 8px; border-radius: 4px; font-size: 12px; }
-            .yes { background-color: #dcfce7; color: #166534; }
-            .no { background-color: #fecaca; color: #991b1b; }
-            .partial { background-color: #fef3c7; color: #92400e; }
-            .payment-full { background-color: #dcfce7; color: #166534; }
-            .payment-partial { background-color: #fef3c7; color: #92400e; }
-            .refund-full { background-color: #fecaca; color: #991b1b; }
-            .refund-partial { background-color: #fde68a; color: #92400e; }
-            .refund-pending { background-color: #ffedd5; color: #9a3412; }
-            .footer { margin-top: 30px; text-align: center; color: #666; font-size: 12px; }
-          </style>
-        </head>
-        <body>
-          <h1>ROSAE Theatre Bookings Report</h1>
-          ${startDateFilter && endDateFilter ? 
-            `<div class="date-range">Date Range: ${formatDate(startDateFilter)} to ${formatDate(endDateFilter)}</div>` :
-            `<div class="date-range">All Bookings</div>`
-          }
-          <table>
-            <thead>
-              <tr>
-                <th>Date</th>
-                <th>Customer Name</th>
-                <th>Theatre</th>
-                <th>Time Slot</th>
-                <th>Guests</th>
-                <th>Phone</th>
-                <th>18+</th>
-                <th>Visited</th>
-                <th>Repeat Count</th>
-                <th>Total Amount</th>
-                <th>Cash</th>
-                <th>UPI</th>
-                <th>Snacks Total</th>
-                <th>Snacks Cash</th>
-                <th>Snacks UPI</th>
-                <th>Created By</th>
-                <th>Status</th>
-              </tr>
-            </thead>
-            <tbody>
-              ${bookingsToPrint.map((booking: any) => {
-                const total = Number(booking.totalAmount || 0);
-                const paid = Number(booking.cashAmount || 0) + Number(booking.upiAmount || 0);
-                const refundStatus = booking.refundStatus as string | undefined;
-                const refundAmount = Number(booking.refundAmount || 0);
-                let status = 'Partial Payment';
-                if (refundStatus === 'approved' && refundAmount > 0) {
-                  status = refundAmount >= total - 0.01 ? 'Full Refund' : 'Partial Refund';
-                } else if (refundStatus === 'pending') {
-                  status = 'Refund Pending';
-                } else if (paid >= total - 0.01) {
-                  status = 'Full Payment';
-                }
-                const statusClass = status === 'Full Refund' ? 'refund-full'
-                  : status === 'Partial Refund' ? 'refund-partial'
-                  : status === 'Refund Pending' ? 'refund-pending'
-                  : status === 'Full Payment' ? 'payment-full'
-                  : 'payment-partial';
-                return `
+      // Create print content
+      const printContent = `
+        <html>
+          <head>
+            <title>ROSAE Theatre Bookings Report</title>
+            <style>
+              body { font-family: Arial, sans-serif; margin: 20px; }
+              h1 { color: #dc2626; text-align: center; margin-bottom: 20px; }
+              .date-range { text-align: center; margin-bottom: 20px; color: #666; }
+              table { width: 100%; border-collapse: collapse; margin-top: 20px; }
+              th, td { border: 1px solid #ddd; padding: 8px; text-align: left; }
+              th { background-color: #f2f2f2; font-weight: bold; }
+              tr:nth-child(even) { background-color: #f9f9f9; }
+              .status { padding: 2px 8px; border-radius: 4px; font-size: 12px; }
+              .yes { background-color: #dcfce7; color: #166534; }
+              .no { background-color: #fecaca; color: #991b1b; }
+              .partial { background-color: #fef3c7; color: #92400e; }
+              .payment-full { background-color: #dcfce7; color: #166534; }
+              .payment-partial { background-color: #fef3c7; color: #92400e; }
+              .refund-full { background-color: #fecaca; color: #991b1b; }
+              .refund-partial { background-color: #fde68a; color: #92400e; }
+              .refund-pending { background-color: #ffedd5; color: #9a3412; }
+              .footer { margin-top: 30px; text-align: center; color: #666; font-size: 12px; }
+            </style>
+          </head>
+          <body>
+            <h1>ROSAE Theatre Bookings Report</h1>
+            ${startDateFilter && endDateFilter ? 
+              `<div class="date-range">Date Range: ${formatDate(startDateFilter)} to ${formatDate(endDateFilter)}</div>` :
+              `<div class="date-range">All Bookings</div>`
+            }
+            <table>
+              <thead>
                 <tr>
-                  <td>${formatDate(booking.bookingDate)}</td>
-                  <td>${booking.customerName || 'N/A'}</td>
-                  <td>${booking.theatreName}</td>
-                  <td>${booking.timeSlot}</td>
-                  <td>${booking.guests}</td>
-                  <td>${booking.phoneNumber || 'N/A'}</td>
-                  <td><span class="status ${booking.isEighteenPlus ? 'yes' : 'no'}">${booking.isEighteenPlus ? 'Yes' : 'No'}</span></td>
-                  <td><span class="status ${booking.visited ? 'yes' : 'no'}">${booking.visited ? 'Yes' : 'No'}</span></td>
-                  <td>${booking.repeatCount || 0}</td>
-                  <td>${formatCurrency(Number(booking.totalAmount))}</td>
-                  <td>${formatCurrency(Number(booking.cashAmount))}</td>
-                  <td>${formatCurrency(Number(booking.upiAmount))}</td>
-                  <td>${formatCurrency(Number(booking.snacksAmount || 0))}</td>
-                  <td>${formatCurrency(Number(booking.snacksCash || 0))}</td>
-                  <td>${formatCurrency(Number(booking.snacksUpi || 0))}</td>
-                  <td>${(booking.createdByName || booking.createdByEmail || booking.createdBy) ?? 'System'}</td>
-                  <td><span class="status ${statusClass}">${status}</span></td>
-                </tr>`
-              }).join('')}
-            </tbody>
-          </table>
-          <div class="footer">
-            Generated on ${new Date().toLocaleDateString('en-IN')} | Total Bookings: ${bookingsToPrint.length}
-          </div>
-        </body>
-      </html>
-    `;
+                  <th>Date</th>
+                  <th>Customer Name</th>
+                  <th>Theatre</th>
+                  <th>Time Slot</th>
+                  <th>Guests</th>
+                  <th>Phone</th>
+                  <th>18+</th>
+                  <th>Visited</th>
+                  <th>Repeat Count</th>
+                  <th>Total Amount</th>
+                  <th>Cash</th>
+                  <th>UPI</th>
+                  <th>Snacks Total</th>
+                  <th>Snacks Cash</th>
+                  <th>Snacks UPI</th>
+                  <th>Created By</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${bookingsToPrint.map((booking: any) => {
+                  const total = Number(booking.totalAmount || 0);
+                  const paid = Number(booking.cashAmount || 0) + Number(booking.upiAmount || 0);
+                  const refundStatus = booking.refundStatus as string | undefined;
+                  const refundAmount = Number(booking.refundAmount || 0);
+                  let status = 'Partial Payment';
+                  if (refundStatus === 'approved' && refundAmount > 0) {
+                    status = refundAmount >= total - 0.01 ? 'Full Refund' : 'Partial Refund';
+                  } else if (refundStatus === 'pending') {
+                    status = 'Refund Pending';
+                  } else if (paid >= total - 0.01) {
+                    status = 'Full Payment';
+                  }
+                  const statusClass = status === 'Full Refund' ? 'refund-full'
+                    : status === 'Partial Refund' ? 'refund-partial'
+                    : status === 'Refund Pending' ? 'refund-pending'
+                    : status === 'Full Payment' ? 'payment-full'
+                    : 'payment-partial';
+                  return `
+                  <tr>
+                    <td>${formatDate(booking.bookingDate)}</td>
+                    <td>${booking.customerName || 'N/A'}</td>
+                    <td>${booking.theatreName}</td>
+                    <td>${booking.timeSlot}</td>
+                    <td>${booking.guests}</td>
+                    <td>${booking.phoneNumber || 'N/A'}</td>
+                    <td><span class="status ${booking.isEighteenPlus ? 'yes' : 'no'}">${booking.isEighteenPlus ? 'Yes' : 'No'}</span></td>
+                    <td><span class="status ${booking.visited ? 'yes' : 'no'}">${booking.visited ? 'Yes' : 'No'}</span></td>
+                    <td>${booking.repeatCount || 0}</td>
+                    <td>${formatCurrency(Number(booking.totalAmount))}</td>
+                    <td>${formatCurrency(Number(booking.cashAmount))}</td>
+                    <td>${formatCurrency(Number(booking.upiAmount))}</td>
+                    <td>${formatCurrency(Number(booking.snacksAmount || 0))}</td>
+                    <td>${formatCurrency(Number(booking.snacksCash || 0))}</td>
+                    <td>${formatCurrency(Number(booking.snacksUpi || 0))}</td>
+                    <td>${(booking.createdByName || booking.createdByEmail || booking.createdBy) ?? 'System'}</td>
+                    <td><span class="status ${statusClass}">${status}</span></td>
+                  </tr>`
+                }).join('')}
+              </tbody>
+            </table>
+            <div class="footer">
+              Generated on ${new Date().toLocaleDateString('en-IN')} | Total Bookings: ${bookingsToPrint.length}
+            </div>
+          </body>
+        </html>
+      `;
 
-    const printWindow = window.open('', '_blank');
-    if (printWindow) {
-      printWindow.document.write(printContent);
-      printWindow.document.close();
-      printWindow.focus();
-      printWindow.print();
+      const printWindow = window.open('', '_blank');
+      if (printWindow) {
+        printWindow.document.write(printContent);
+        printWindow.document.close();
+        printWindow.focus();
+        printWindow.print();
+      } else {
+        toast({
+          title: "Print Failed",
+          description: "Unable to open print window. Please check your browser's popup settings.",
+          variant: "destructive"
+        });
+      }
+    } catch (error) {
+      console.error('Print error:', error);
+      toast({
+        title: "Print Failed", 
+        description: "Failed to fetch bookings for printing",
+        variant: "destructive"
+      });
     }
   };
 
