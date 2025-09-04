@@ -90,7 +90,8 @@ export default function Bookings() {
   // Edit booking mutation
   const editBookingMutation = useMutation({
     mutationFn: async (bookingData: any) => {
-      return await apiRequest("PATCH", `/api/bookings/${editingBooking.id}`, bookingData);
+      const response = await apiRequest("PATCH", `/api/bookings/${editingBooking.id}`, bookingData);
+      return await response.json();
     },
     onSuccess: () => {
       toast({
@@ -114,7 +115,8 @@ export default function Bookings() {
   // Calendar sync mutation
   const calendarSyncMutation = useMutation({
     mutationFn: async () => {
-      return await apiRequest("POST", "/api/calendar/sync", {});
+      const response = await apiRequest("POST", "/api/calendar/sync", {});
+      return await response.json();
     },
     onSuccess: (data) => {
       if (data.ok) {
@@ -509,12 +511,19 @@ export default function Bookings() {
                   let createdCount = 0;
                   let updatedCount = 0;
                   
-                  for (const m of mapped) {
-                    const result = await apiRequest('POST', '/api/bookings/upsert', m);
-                    if (result.action === 'created') {
-                      createdCount++;
-                    } else if (result.action === 'updated') {
-                      updatedCount++;
+                  for (let index = 0; index < mapped.length; index++) {
+                    const m = mapped[index];
+                    try {
+                      const response = await apiRequest('POST', '/api/bookings/upsert', m);
+                      const result = await response.json();
+                      if (result.action === 'created') {
+                        createdCount++;
+                      } else if (result.action === 'updated') {
+                        updatedCount++;
+                      }
+                    } catch (error: any) {
+                      const rowNumber = index + 2; // +2 because we skip header row and arrays are 0-indexed
+                      throw new Error(`Row ${rowNumber}: ${error.message}`);
                     }
                   }
                   
@@ -799,7 +808,6 @@ export default function Bookings() {
                           </td>
                           <td className="py-4 font-semibold">
                             <div className="flex items-center">
-                              <IndianRupee className="w-4 h-4 text-rosae-red mr-1" />
                               <span className="text-lg">{formatCurrency(Number(booking.totalAmount))}</span>
                             </div>
                           </td>
@@ -1007,198 +1015,6 @@ export default function Bookings() {
                           })()}
                         </div>
 
-                        {/* Import Button */}
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          onClick={() => document.getElementById('import-file-input')?.click()}
-                          className="border-emerald-600/50 text-emerald-300 hover:bg-emerald-600/20"
-                        >
-                          Import
-                        </Button>
-
-                        <input
-                          id="import-file-input"
-                          type="file"
-                          accept=".xlsx,.xls,.csv,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv"
-                          className="hidden"
-                          onChange={async (e) => {
-                            const file = e.target.files?.[0];
-                            if (!file) return;
-                            try {
-                              const text = await file.text();
-                              // Basic CSV/TSV parsing with delimiter detection
-                              const linesAll = text.split(/\r?\n/).filter(l => l.trim().length > 0);
-                              if (linesAll.length === 0) throw new Error('Empty file');
-
-                              const headerLine = linesAll[0];
-                              const detectDelimiter = (s: string) => {
-                                const counts = [',','\t',';','|'].map(d => ({ d, c: (s.match(new RegExp(`\\${d}`, 'g')) || []).length }));
-                                counts.sort((a,b) => b.c - a.c);
-                                if (counts[0].c > 0) return counts[0].d;
-                                // fallback: split by 2+ spaces
-                                return 'space';
-                              };
-                              const delimiter = detectDelimiter(headerLine);
-
-                              const parseLine = (line: string): string[] => {
-                                if (delimiter === 'space') {
-                                  return line.trim().split(/\s{2,}/);
-                                }
-                                // Simple CSV parser respecting quotes
-                                const out: string[] = [];
-                                let cur = '';
-                                let inQuotes = false;
-                                for (let i = 0; i < line.length; i++) {
-                                  const ch = line[i];
-                                  if (ch === '"') {
-                                    if (inQuotes && line[i+1] === '"') { // escaped quote
-                                      cur += '"'; i++;
-                                    } else {
-                                      inQuotes = !inQuotes;
-                                    }
-                                  } else if (ch === delimiter && !inQuotes) {
-                                    out.push(cur); cur = '';
-                                  } else {
-                                    cur += ch;
-                                  }
-                                }
-                                out.push(cur);
-                                return out;
-                              };
-
-                              const headers = parseLine(headerLine).map(h => h.trim());
-                              const lines = linesAll.slice(1);
-                              const rows = lines.map(line => {
-                                const cols = parseLine(line);
-                                const rec: any = {};
-                                headers.forEach((h, i) => {
-                                  const raw = (cols[i] ?? '').trim().replace(/^\"|\"$/g, '');
-                                  rec[h] = raw;
-                                });
-                                return rec;
-                              });
-
-                              // Helpers
-                              const isEmptyLike = (s: string) => {
-                                const v = String(s ?? '').trim().toLowerCase();
-                                return v === '' || v === 'n/a' || v === 'na' || v === 'null' || v === 'undefined' || v === '-' || v === '--';
-                              };
-                              const pick = (obj: any, keys: string[]) => {
-                                for (const k of keys) {
-                                  if (k in obj) {
-                                    const val = String(obj[k] ?? '').trim();
-                                    if (!isEmptyLike(val)) return val;
-                                  }
-                                }
-                                return '';
-                              };
-                              const toNumber = (v: any) => {
-                                const n = Number(String(v ?? '').replace(/[^0-9.\-]/g, ''));
-                                return isNaN(n) ? 0 : n;
-                              };
-                              const toBool = (v: any) => {
-                                const s = String(v ?? '').trim().toLowerCase();
-                                return s === 'true' || s === 'yes' || s === 'y' || s === '1';
-                              };
-                              const normalizeDate = (v: any) => {
-                                const s = String(v ?? '').trim();
-                                // Convert DD-MM-YYYY => YYYY-MM-DD
-                                const m = s.match(/^([0-3]?\d)[-/]([0-1]?\d)[-/](\d{4})$/);
-                                if (m) {
-                                  const dd = m[1].padStart(2, '0');
-                                  const mm = m[2].padStart(2, '0');
-                                  const yyyy = m[3];
-                                  return `${yyyy}-${mm}-${dd}`;
-                                }
-                                return s; // already fine
-                              };
-
-                              // Map to booking format expected by API (tolerant to exported headers)
-                              const mapped = rows.map((r: any) => {
-                                const theatreName = pick(r, ['theatreName','Theatre','theatre','Theater']);
-                                const timeSlot = pick(r, ['timeSlot','TimeSlot','Time Slot','slot','Slot','Time','time']);
-                                const guests = toNumber(pick(r, ['guests','Guests','Guest','guest']));
-                                let customerName = pick(r, ['customerName','CustomerName','Customer Name','name','Name','Customer']);
-                                const phoneRaw = pick(r, ['phoneNumber','Phone','phone','PhoneNumber','Mobile','mobile']);
-                                const phoneNumber = phoneRaw ? phoneRaw.replace(/[^0-9+]/g, '') : '';
-                                let totalAmount = toNumber(pick(r, ['totalAmount','Total','Total Amount','Amount','amount']));
-                                const cashAmount = toNumber(pick(r, ['cashAmount','Cash','cash','Cash Amount']));
-                                const upiAmount = toNumber(pick(r, ['upiAmount','UPI','upi','UPI Amount']));
-                                const snacksAmount = toNumber(pick(r, ['snacksAmount','Snacks','Snacks Total','snacks','SnacksAmount']));
-                                const snacksCash = toNumber(pick(r, ['snacksCash','Snacks Cash','SnacksCash','snacksCash']));
-                                const snacksUpi = toNumber(pick(r, ['snacksUpi','Snacks UPI','SnacksUPI','snacksUpi']));
-                                const bookingDate = normalizeDate(pick(r, ['bookingDate','Date','date','BookingDate']));
-                                const isEighteenPlus = toBool(pick(r, ['isEighteenPlus','18+','18Plus','adult','Adult']));
-                                const repeatCount = toNumber(pick(r, ['repeatCount','Repeat Count','RepeatCount','repeat']));
-                                const visited = toBool(pick(r, ['visited','Visited','Visit','visit']));
-
-                                // Defaults and fixes
-                                // Only set to Walk-in if truly empty (don't override valid names)
-                                if (isEmptyLike(customerName)) customerName = 'Walk-in';
-                                
-                                const paid = cashAmount + upiAmount;
-                                if (!totalAmount && paid > 0) totalAmount = paid; // align with server validation
-                                const finalGuests = guests > 0 ? guests : 1;
-
-                                // Ensure we have required fields for duplicate checking
-                                if (!phoneNumber && !bookingDate && !timeSlot) {
-                                  console.warn('Row missing key fields for duplicate detection:', r);
-                                }
-
-                                return {
-                                  theatreName,
-                                  timeSlot,
-                                  guests: finalGuests,
-                                  customerName,
-                                  phoneNumber: phoneNumber || undefined,
-                                  totalAmount,
-                                  cashAmount,
-                                  upiAmount,
-                                  snacksAmount,
-                                  snacksCash,
-                                  snacksUpi,
-                                  bookingDate,
-                                  isEighteenPlus: typeof isEighteenPlus === 'boolean' ? isEighteenPlus : true,
-                                  visited: typeof visited === 'boolean' ? visited : true,
-                                  repeatCount,
-                                };
-                              });
-
-                              // Send in small parallel batches for speed and stability using upsert
-                              const concurrency = 5; // Reduced concurrency for upsert operations
-                              let createdCount = 0;
-                              let updatedCount = 0;
-                              
-                              for (let i = 0; i < mapped.length; i += concurrency) {
-                                const batch = mapped.slice(i, i + concurrency);
-                                const results = await Promise.all(
-                                  batch.map((m) => apiRequest('POST', '/api/bookings/upsert', m))
-                                );
-                                
-                                // Count created vs updated
-                                results.forEach((result) => {
-                                  if (result.action === 'created') {
-                                    createdCount++;
-                                  } else if (result.action === 'updated') {
-                                    updatedCount++;
-                                  }
-                                });
-                              }
-
-                              toast({ 
-                                title: 'Import complete', 
-                                description: `${createdCount} bookings created, ${updatedCount} bookings updated` 
-                              });
-                              queryClient.invalidateQueries({ queryKey: ['/api/bookings'] });
-                              refetch();
-                            } catch (err: any) {
-                              toast({ title: 'Import error', description: err?.message || 'Failed to import file', variant: 'destructive' });
-                            } finally {
-                              e.currentTarget.value = '';
-                            }
-                          }}
-                        />
 
                         <Button
                           size="sm"

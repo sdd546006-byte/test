@@ -64,20 +64,41 @@ function parseEventToBooking(summary: string, description: string = ''): ParsedB
           }
         }
         
-        // Look for payments: "Paid: X cash", "Paid: X", "pending: Y"
-        const cashMatch = line.match(/paid:\s*(\d+(?:\.\d+)?)\s*cash/i);
-        if (cashMatch) {
-          cashAmount = parseFloat(cashMatch[1]);
-        }
-        
-        const upiMatch = line.match(/paid:\s*(\d+(?:\.\d+)?)(?!\s*cash)/i);
-        if (upiMatch && !cashMatch) { // Only if not already matched as cash
-          upiAmount = parseFloat(upiMatch[1]);
-        }
-        
-        const pendingMatch = line.match(/pending:\s*(\d+(?:\.\d+)?)/i);
-        if (pendingMatch) {
-          pending = parseFloat(pendingMatch[1]);
+        // Enhanced parsing for inline format like "Bhavana Paid :750.00,pending:429"
+        // Look for pattern: Name + Paid/paid + amount + optional pending
+        const inlinePaymentMatch = line.match(/^(.+?)\s+paid\s*[:\s]\s*(\d+(?:\.\d+)?)\s*(?:cash)?(?:[,\s]*pending[:\s]\s*(\d+(?:\.\d+)?))?/i);
+        if (inlinePaymentMatch) {
+          const [, name, paidAmount, pendingAmount] = inlinePaymentMatch;
+          if (name && name.trim().length > 1) {
+            customerName = name.trim();
+          }
+          const paid = parseFloat(paidAmount);
+          if (line.toLowerCase().includes('cash')) {
+            cashAmount = paid;
+          } else {
+            upiAmount = paid;
+          }
+          if (pendingAmount) {
+            pending = parseFloat(pendingAmount);
+          }
+        } else {
+          // Original separate line parsing for backward compatibility
+          
+          // Look for payments: "Paid: X cash", "Paid: X", "pending: Y"
+          const cashMatch = line.match(/paid:\s*(\d+(?:\.\d+)?)\s*cash/i);
+          if (cashMatch) {
+            cashAmount = parseFloat(cashMatch[1]);
+          }
+          
+          const upiMatch = line.match(/paid:\s*(\d+(?:\.\d+)?)(?!\s*cash)/i);
+          if (upiMatch && !cashMatch) { // Only if not already matched as cash
+            upiAmount = parseFloat(upiMatch[1]);
+          }
+          
+          const pendingMatch = line.match(/pending:\s*(\d+(?:\.\d+)?)/i);
+          if (pendingMatch) {
+            pending = parseFloat(pendingMatch[1]);
+          }
         }
         
         // If we found "Paid" but no explicit customer name, look for name in nearby lines
@@ -227,6 +248,21 @@ export function testEventParsing() {
         upiAmount: 1200,
         totalAmount: 1200,
         pending: 0
+      }
+    },
+    // Inline payment format with pending
+    {
+      summary: 'DREAM',
+      description: '2 guests\nBhavana Paid :750.00,pending:429\n7619447949',
+      expected: {
+        theatreName: 'DREAM',
+        customerName: 'Bhavana',
+        guests: 2,
+        phone: '7619447949',
+        cashAmount: 0,
+        upiAmount: 750,
+        totalAmount: 1179,
+        pending: 429
       }
     }
   ];

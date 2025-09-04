@@ -1268,10 +1268,24 @@ export async function registerRoutes(app: Express): Promise<Server> {
           .json({ message: "Cash + UPI must equal total amount" });
       }
 
-      if (Math.abs(snacksPaid - (bookingData.snacksAmount || 0)) > 0.01) {
+      // More tolerant snacks validation - allow small differences and handle zero case
+      const snacksAmount = bookingData.snacksAmount || 0;
+      const snacksDiff = Math.abs(snacksPaid - snacksAmount);
+      
+      // Only validate if there's actually a meaningful snacks amount
+      if (snacksAmount > 0 && snacksDiff > 0.01) {
         return res
           .status(400)
-          .json({ message: "Snacks cash + UPI must equal snacks amount" });
+          .json({ 
+            message: `Snacks cash + UPI must equal snacks amount (${snacksPaid.toFixed(2)} ≠ ${snacksAmount.toFixed(2)})`,
+            details: {
+              snacksCash: bookingData.snacksCash || 0,
+              snacksUpi: bookingData.snacksUpi || 0,
+              snacksTotal: snacksPaid,
+              expectedSnacksAmount: snacksAmount,
+              difference: snacksDiff
+            }
+          });
       }
 
       // Always ensure the user exists in the database before creating a booking
@@ -1453,8 +1467,22 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(400).json({ message: "Cash + UPI must equal total amount" });
       }
 
-      if (Math.abs(snacksPaid - (bookingData.snacksAmount || 0)) > 0.01) {
-        return res.status(400).json({ message: "Snacks cash + UPI must equal snacks amount" });
+      // More tolerant snacks validation - allow small differences and handle zero case
+      const snacksAmount = bookingData.snacksAmount || 0;
+      const snacksDiff = Math.abs(snacksPaid - snacksAmount);
+      
+      // Only validate if there's actually a meaningful snacks amount
+      if (snacksAmount > 0 && snacksDiff > 0.01) {
+        return res.status(400).json({ 
+          message: `Snacks cash + UPI must equal snacks amount (${snacksPaid.toFixed(2)} ≠ ${snacksAmount.toFixed(2)})`,
+          details: {
+            snacksCash: bookingData.snacksCash || 0,
+            snacksUpi: bookingData.snacksUpi || 0,
+            snacksTotal: snacksPaid,
+            expectedSnacksAmount: snacksAmount,
+            difference: snacksDiff
+          }
+        });
       }
 
       // Ensure user exists in database
@@ -2711,10 +2739,24 @@ export async function registerRoutes(app: Express): Promise<Server> {
           .json({ message: "Cash + UPI must equal total amount" });
       }
 
-      if (Math.abs(snacksPaid - (bookingData.snacksAmount || 0)) > 0.01) {
+      // More tolerant snacks validation - allow small differences and handle zero case
+      const snacksAmount = bookingData.snacksAmount || 0;
+      const snacksDiff = Math.abs(snacksPaid - snacksAmount);
+      
+      // Only validate if there's actually a meaningful snacks amount
+      if (snacksAmount > 0 && snacksDiff > 0.01) {
         return res
           .status(400)
-          .json({ message: "Snacks cash + UPI must equal snacks amount" });
+          .json({ 
+            message: `Snacks cash + UPI must equal snacks amount (${snacksPaid.toFixed(2)} ≠ ${snacksAmount.toFixed(2)})`,
+            details: {
+              snacksCash: bookingData.snacksCash || 0,
+              snacksUpi: bookingData.snacksUpi || 0,
+              snacksTotal: snacksPaid,
+              expectedSnacksAmount: snacksAmount,
+              difference: snacksDiff
+            }
+          });
       }
 
       // Get an admin user to set as creator for webhook bookings
