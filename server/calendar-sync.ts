@@ -1,5 +1,6 @@
 import { getCalendarClient } from './google';
 import { storage } from './storage';
+import { format, parseISO } from 'date-fns';
 
 interface SyncOptions {
   calendarId?: string;
@@ -108,7 +109,7 @@ function parseEventToBooking(summary: string, description: string = '', validThe
           } else {
             console.log(`Invalid phone number after parsing: ${rawPhone} -> ${cleanedPhone}`);
             if (cleanedPhone.length < 10) {
-              console.log(`❌ that particular booking has uneven phonennumber pls chek that`);
+              console.log(`❌ that particular booking has uneven phone number please check that`);
             }
             phone = undefined; // Invalid phone number
             hasInvalidPhone = true; // Mark that an invalid phone was found
@@ -237,7 +238,7 @@ function parseEventToBooking(summary: string, description: string = '', validThe
         } else {
           console.log(`Invalid fallback phone number: ${phoneStr} -> ${cleanedPhone}`);
           if (cleanedPhone.length < 10) {
-            console.log(`❌ that particular booking has uneven phonennumber pls chek that`);
+            console.log(`❌ that particular booking has uneven phone number please check that`);
           }
           phone = undefined; // Invalid phone number
           hasInvalidPhone = true; // Mark that an invalid phone was found
@@ -266,16 +267,16 @@ function parseEventToBooking(summary: string, description: string = '', validThe
 
 /**
  * Compute booking date and time slot from event start/end times
+ * Always formats times in IST (Asia/Calcutta) for consistency
  */
 function computeBookingDateTime(startTime: string, endTime: string): { bookingDate: string; timeSlot: string } {
-  const start = new Date(startTime);
-  const end = new Date(endTime);
-  
-  const pad = (n: number) => String(n).padStart(2, '0');
-  
-  const bookingDate = `${start.getFullYear()}-${pad(start.getMonth() + 1)}-${pad(start.getDate())}`;
-  const timeSlot = `${pad(start.getHours())}:${pad(start.getMinutes())}-${pad(end.getHours())}:${pad(end.getMinutes())}`;
-  
+  const start = parseISO(startTime);
+  const end = parseISO(endTime);
+
+  // Format in IST timezone for consistent results across environments
+  const bookingDate = format(start, 'yyyy-MM-dd', { timeZone: 'Asia/Calcutta' });
+  const timeSlot = `${format(start, 'HH:mm', { timeZone: 'Asia/Calcutta' })}-${format(end, 'HH:mm', { timeZone: 'Asia/Calcutta' })}`;
+
   return { bookingDate, timeSlot };
 }
 
@@ -531,7 +532,7 @@ export async function syncGoogleCalendarToBookings(options: SyncOptions = {}) {
         console.log(`❌ Skipping event "${summary}" - invalid phone number format`);
         console.log(`   Original description: ${description}`);
         if (bookingData.hasInvalidPhone) {
-          console.log(`❌ that particular booking has uneven phonennumber pls chek that`);
+          console.log(`❌ that particular booking has uneven phone number please check that`);
         }
         console.log(`   Please update the phone number in your calendar event to a valid 10-digit format`);
         continue;
