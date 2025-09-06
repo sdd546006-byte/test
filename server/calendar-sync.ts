@@ -267,20 +267,16 @@ function parseEventToBooking(summary: string, description: string = '', validThe
 
 /**
  * Compute booking date and time slot from event start/end times
- * Treats timeslot as string to avoid timezone conversion issues in production
+ * Avoid any Date/toISOString timezone conversions. Slice from original ISO strings.
  */
 function computeBookingDateTime(startTime: string, endTime: string): { bookingDate: string; timeSlot: string } {
-  const start = parseISO(startTime);
-  const end = parseISO(endTime);
-
-  // Format date in IST timezone for consistency
-  const bookingDate = format(start, 'yyyy-MM-dd', { timeZone: 'Asia/Calcutta' });
-
-  // Keep timeslot as simple string format without timezone conversion to avoid production issues
-  const startTimeStr = start.toISOString().substring(11, 16); // HH:MM format from ISO string
-  const endTimeStr = end.toISOString().substring(11, 16); // HH:MM format from ISO string
+  // Expect ISO like 2025-09-06T10:30:00+05:30 or ...Z
+  const startIso = String(startTime);
+  const endIso = String(endTime);
+  const bookingDate = startIso.slice(0, 10); // YYYY-MM-DD
+  const startTimeStr = startIso.slice(11, 16); // HH:MM
+  const endTimeStr = endIso.slice(11, 16);   // HH:MM
   const timeSlot = `${startTimeStr}-${endTimeStr}`;
-
   return { bookingDate, timeSlot };
 }
 
