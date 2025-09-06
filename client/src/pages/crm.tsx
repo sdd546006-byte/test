@@ -91,8 +91,10 @@ export default function CRM() {
   
   // Role-based permissions
   const isAdmin = user?.role === "admin";
-  const canEdit = isAdmin || user?.role === "employee";
+  const isEmployee = user?.role === "employee";
+  const canEdit = isAdmin || isEmployee;
   const canViewFinancials = isAdmin;
+  const canEditSnacks = isAdmin || isEmployee; // Allow employees to edit snacks
   
   // Edit form states
   const [editForm, setEditForm] = useState({
@@ -341,6 +343,22 @@ export default function CRM() {
       }
     }
 
+    // Validate snacks amounts for employees
+    if (canEditSnacks && !canViewFinancials) {
+      const snacksAmount = parseFloat(editForm.snacksAmount) || 0;
+      const snacksCash = parseFloat(editForm.snacksCash) || 0;
+      const snacksUpi = parseFloat(editForm.snacksUpi) || 0;
+
+      if (snacksAmount > 0 && Math.abs((snacksCash + snacksUpi) - snacksAmount) > 0.01) {
+        toast({
+          title: "Snacks Amount Mismatch",
+          description: "Snacks Cash + UPI must equal snacks total",
+          variant: "destructive"
+        });
+        return;
+      }
+    }
+
     // Prepare update data based on role permissions
     const updateData: any = {
       isEighteenPlus: editForm.isEighteenPlus,
@@ -356,6 +374,10 @@ export default function CRM() {
       updateData.totalAmount = parseFloat(editForm.totalAmount);
       updateData.cashAmount = parseFloat(editForm.cashAmount);
       updateData.upiAmount = parseFloat(editForm.upiAmount);
+    }
+
+    // Include snacks data if user can edit snacks (admin or employee)
+    if (canEditSnacks) {
       updateData.snacksAmount = parseFloat(editForm.snacksAmount) || 0;
       updateData.snacksCash = parseFloat(editForm.snacksCash) || 0;
       updateData.snacksUpi = parseFloat(editForm.snacksUpi) || 0;
@@ -828,8 +850,8 @@ export default function CRM() {
                         )}
                       </div>
 
-                      {/* Financial Information - Only for Admin */}
-                      {canViewFinancials && (
+                      {/* Financial Information - For Admin and Employee */}
+                      {(canViewFinancials || user?.role === 'employee') && (
                         <>
                           <div className="border-t border-gray-600 pt-4">
                             <h4 className="text-md font-semibold text-white mb-4 flex items-center gap-2">
@@ -886,54 +908,56 @@ export default function CRM() {
                               </div>
                             </div>
 
-                            {/* Snacks Amounts */}
-                            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 border-t border-gray-600 pt-4">
-                              <div>
-                                <Label htmlFor="snacksAmount" className="text-gray-300">Snacks Total</Label>
-                                {isEditing ? (
-                                  <Input
-                                    id="snacksAmount"
-                                    type="number"
-                                    step="0.01"
-                                    value={editForm.snacksAmount}
-                                    onChange={(e) => setEditForm({...editForm, snacksAmount: e.target.value})}
-                                    className="bg-gray-800 border-gray-600 text-white"
-                                  />
-                                ) : (
-                                  <p className="text-white">{formatCurrency(Number(selectedBooking.snacksAmount || 0))}</p>
-                                )}
+                            {/* Snacks Amounts - Allow employees to edit */}
+                            {canEditSnacks && (
+                              <div className="grid grid-cols-1 md:grid-cols-3 gap-4 border-t border-gray-600 pt-4">
+                                <div>
+                                  <Label htmlFor="snacksAmount" className="text-gray-300">Snacks Total</Label>
+                                  {isEditing ? (
+                                    <Input
+                                      id="snacksAmount"
+                                      type="number"
+                                      step="0.01"
+                                      value={editForm.snacksAmount}
+                                      onChange={(e) => setEditForm({...editForm, snacksAmount: e.target.value})}
+                                      className="bg-gray-800 border-gray-600 text-white"
+                                    />
+                                  ) : (
+                                    <p className="text-white">{formatCurrency(Number(selectedBooking.snacksAmount || 0))}</p>
+                                  )}
+                                </div>
+                                <div>
+                                  <Label htmlFor="snacksCash" className="text-gray-300">Snacks Cash</Label>
+                                  {isEditing ? (
+                                    <Input
+                                      id="snacksCash"
+                                      type="number"
+                                      step="0.01"
+                                      value={editForm.snacksCash}
+                                      onChange={(e) => setEditForm({...editForm, snacksCash: e.target.value})}
+                                      className="bg-gray-800 border-gray-600 text-white"
+                                    />
+                                  ) : (
+                                    <p className="text-white">{formatCurrency(Number(selectedBooking.snacksCash || 0))}</p>
+                                  )}
+                                </div>
+                                <div>
+                                  <Label htmlFor="snacksUpi" className="text-gray-300">Snacks UPI</Label>
+                                  {isEditing ? (
+                                    <Input
+                                      id="snacksUpi"
+                                      type="number"
+                                      step="0.01"
+                                      value={editForm.snacksUpi}
+                                      onChange={(e) => setEditForm({...editForm, snacksUpi: e.target.value})}
+                                      className="bg-gray-800 border-gray-600 text-white"
+                                    />
+                                  ) : (
+                                    <p className="text-white">{formatCurrency(Number(selectedBooking.snacksUpi || 0))}</p>
+                                  )}
+                                </div>
                               </div>
-                              <div>
-                                <Label htmlFor="snacksCash" className="text-gray-300">Snacks Cash</Label>
-                                {isEditing ? (
-                                  <Input
-                                    id="snacksCash"
-                                    type="number"
-                                    step="0.01"
-                                    value={editForm.snacksCash}
-                                    onChange={(e) => setEditForm({...editForm, snacksCash: e.target.value})}
-                                    className="bg-gray-800 border-gray-600 text-white"
-                                  />
-                                ) : (
-                                  <p className="text-white">{formatCurrency(Number(selectedBooking.snacksCash || 0))}</p>
-                                )}
-                              </div>
-                              <div>
-                                <Label htmlFor="snacksUpi" className="text-gray-300">Snacks UPI</Label>
-                                {isEditing ? (
-                                  <Input
-                                    id="snacksUpi"
-                                    type="number"
-                                    step="0.01"
-                                    value={editForm.snacksUpi}
-                                    onChange={(e) => setEditForm({...editForm, snacksUpi: e.target.value})}
-                                    className="bg-gray-800 border-gray-600 text-white"
-                                  />
-                                ) : (
-                                  <p className="text-white">{formatCurrency(Number(selectedBooking.snacksUpi || 0))}</p>
-                                )}
-                              </div>
-                            </div>
+                            )}
                           </div>
                         </>
                       )}

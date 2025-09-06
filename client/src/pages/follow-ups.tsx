@@ -571,15 +571,6 @@ export default function FollowUps() {
                         </>
                       )}
                       
-                      <Button
-                        onClick={() => deleteFollowUp(followUp.id)}
-                        size="sm"
-                        variant="outline"
-                        className="border-red-600/50 text-red-400 hover:bg-red-600/20"
-                      >
-                        <Trash2 className="w-4 h-4 mr-2" />
-                        Delete
-                      </Button>
                     </div>
                   </div>
                 </CardContent>

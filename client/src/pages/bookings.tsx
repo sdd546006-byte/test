@@ -1190,7 +1190,7 @@ export default function Bookings() {
 
         {/* Edit Booking Modal */}
         <Dialog open={isEditModalOpen} onOpenChange={setIsEditModalOpen}>
-          <DialogContent className="bg-rosae-dark-gray border-gray-600 text-white max-w-md">
+          <DialogContent className="bg-rosae-dark-gray border-gray-600 text-white max-w-md max-h-[90vh] overflow-y-auto">
             <DialogHeader>
               <DialogTitle>Edit Booking</DialogTitle>
               <DialogDescription className="text-gray-400">
@@ -1200,6 +1200,62 @@ export default function Bookings() {
             
             {editingBooking && (
               <div className="space-y-4">
+                <div>
+                  <label className="text-sm font-medium text-gray-300">Customer Name</label>
+                  <Input
+                    type="text"
+                    value={editingBooking.customerName || ''}
+                    onChange={(e) => setEditingBooking({
+                      ...editingBooking,
+                      customerName: e.target.value
+                    })}
+                    className="bg-gray-800 border-gray-600 text-white mt-1"
+                    data-testid="input-edit-customer-name"
+                  />
+                </div>
+
+                <div>
+                  <label className="text-sm font-medium text-gray-300">Theatre Name</label>
+                  <Input
+                    type="text"
+                    value={editingBooking.theatreName || ''}
+                    onChange={(e) => setEditingBooking({
+                      ...editingBooking,
+                      theatreName: e.target.value
+                    })}
+                    className="bg-gray-800 border-gray-600 text-white mt-1"
+                    data-testid="input-edit-theatre-name"
+                  />
+                </div>
+
+                <div>
+                  <label className="text-sm font-medium text-gray-300">Time Slot</label>
+                  <Input
+                    type="text"
+                    value={editingBooking.timeSlot || ''}
+                    onChange={(e) => setEditingBooking({
+                      ...editingBooking,
+                      timeSlot: e.target.value
+                    })}
+                    className="bg-gray-800 border-gray-600 text-white mt-1"
+                    data-testid="input-edit-time-slot"
+                  />
+                </div>
+
+                <div>
+                  <label className="text-sm font-medium text-gray-300">Booking Date</label>
+                  <Input
+                    type="date"
+                    value={editingBooking.bookingDate || ''}
+                    onChange={(e) => setEditingBooking({
+                      ...editingBooking,
+                      bookingDate: e.target.value
+                    })}
+                    className="bg-gray-800 border-gray-600 text-white mt-1"
+                    data-testid="input-edit-booking-date"
+                  />
+                </div>
+
                 <div>
                   <label className="text-sm font-medium text-gray-300">Number of Guests</label>
                   <Input
@@ -1213,7 +1269,7 @@ export default function Bookings() {
                     data-testid="input-edit-guests"
                   />
                 </div>
-                
+
                 <div>
                   <label className="text-sm font-medium text-gray-300">Phone Number</label>
                   <Input
@@ -1227,7 +1283,31 @@ export default function Bookings() {
                     data-testid="input-edit-phone"
                   />
                 </div>
-                
+
+                <div>
+                  <label className="text-sm font-medium text-gray-300">Total Amount</label>
+                  <Input
+                    type="number"
+                    step="0.01"
+                    value={editingBooking.totalAmount}
+                    onChange={(e) => {
+                      const newTotal = parseFloat(e.target.value) || 0;
+                      const originalAmount = (editingBooking.cashAmount + editingBooking.upiAmount) || editingBooking.totalAmount;
+                      const snacksAmount = editingBooking.snacksAmount || 0;
+                      // If user manually changes total, adjust cash/upi to match
+                      const newCash = Math.max(0, newTotal - editingBooking.upiAmount);
+                      setEditingBooking({
+                        ...editingBooking,
+                        totalAmount: newTotal,
+                        cashAmount: newCash
+                      });
+                    }}
+                    className="bg-gray-800 border-gray-600 text-white mt-1"
+                    data-testid="input-edit-total"
+                  />
+                  <p className="text-xs text-gray-400 mt-1">Auto-calculated from booking + snacks</p>
+                </div>
+
                 <div>
                   <label className="text-sm font-medium text-gray-300">Cash Amount</label>
                   <Input
@@ -1236,18 +1316,20 @@ export default function Bookings() {
                     value={editingBooking.cashAmount}
                     onChange={(e) => {
                       const cashAmount = parseFloat(e.target.value) || 0;
-                      const upiAmount = Math.max(0, editingBooking.totalAmount - cashAmount);
+                      const upiAmount = editingBooking.upiAmount;
+                      const snacksAmount = editingBooking.snacksAmount || 0;
+                      const newTotal = cashAmount + upiAmount + snacksAmount;
                       setEditingBooking({
                         ...editingBooking,
                         cashAmount,
-                        upiAmount
+                        totalAmount: newTotal
                       });
                     }}
                     className="bg-gray-800 border-gray-600 text-white mt-1"
                     data-testid="input-edit-cash"
                   />
                 </div>
-                
+
                 <div>
                   <label className="text-sm font-medium text-gray-300">UPI Amount</label>
                   <Input
@@ -1256,15 +1338,79 @@ export default function Bookings() {
                     value={editingBooking.upiAmount}
                     onChange={(e) => {
                       const upiAmount = parseFloat(e.target.value) || 0;
-                      const cashAmount = Math.max(0, editingBooking.totalAmount - upiAmount);
+                      const cashAmount = editingBooking.cashAmount;
+                      const snacksAmount = editingBooking.snacksAmount || 0;
+                      const newTotal = cashAmount + upiAmount + snacksAmount;
                       setEditingBooking({
                         ...editingBooking,
                         upiAmount,
-                        cashAmount
+                        totalAmount: newTotal
                       });
                     }}
                     className="bg-gray-800 border-gray-600 text-white mt-1"
                     data-testid="input-edit-upi"
+                  />
+                </div>
+
+                <div>
+                  <label className="text-sm font-medium text-gray-300">Snacks Total</label>
+                  <Input
+                    type="number"
+                    step="0.01"
+                    value={editingBooking.snacksAmount || 0}
+                    onChange={(e) => {
+                      const snacksAmount = parseFloat(e.target.value) || 0;
+                      const originalAmount = editingBooking.cashAmount + editingBooking.upiAmount;
+                      const newTotal = originalAmount + snacksAmount;
+                      setEditingBooking({
+                        ...editingBooking,
+                        snacksAmount,
+                        totalAmount: newTotal
+                      });
+                    }}
+                    className="bg-gray-800 border-gray-600 text-white mt-1"
+                    data-testid="input-edit-snacks-total"
+                  />
+                  <p className="text-xs text-gray-400 mt-1">Will be added to total amount</p>
+                </div>
+
+                <div>
+                  <label className="text-sm font-medium text-gray-300">Snacks Cash</label>
+                  <Input
+                    type="number"
+                    step="0.01"
+                    value={editingBooking.snacksCash || 0}
+                    onChange={(e) => {
+                      const snacksCash = parseFloat(e.target.value) || 0;
+                      const snacksUpi = Math.max(0, (editingBooking.snacksAmount || 0) - snacksCash);
+                      setEditingBooking({
+                        ...editingBooking,
+                        snacksCash,
+                        snacksUpi
+                      });
+                    }}
+                    className="bg-gray-800 border-gray-600 text-white mt-1"
+                    data-testid="input-edit-snacks-cash"
+                  />
+                </div>
+
+                <div>
+                  <label className="text-sm font-medium text-gray-300">Snacks UPI</label>
+                  <Input
+                    type="number"
+                    step="0.01"
+                    value={editingBooking.snacksUpi || 0}
+                    onChange={(e) => {
+                      const snacksUpi = parseFloat(e.target.value) || 0;
+                      const snacksCash = Math.max(0, (editingBooking.snacksAmount || 0) - snacksUpi);
+                      setEditingBooking({
+                        ...editingBooking,
+                        snacksUpi,
+                        snacksCash
+                      });
+                    }}
+                    className="bg-gray-800 border-gray-600 text-white mt-1"
+                    data-testid="input-edit-snacks-upi"
                   />
                 </div>
               </div>

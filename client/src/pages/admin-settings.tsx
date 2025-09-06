@@ -38,6 +38,7 @@ export default function AdminSettings() {
   // Fetch configuration from API
   const { data: configData, isLoading: isConfigLoading, error: configError } = useQuery({
     queryKey: ["/api/config"],
+    enabled: user?.role === 'admin' || user?.role === 'employee',
     queryFn: async () => {
       const res = await apiRequest("GET", "/api/config");
       return await res.json();
@@ -139,9 +140,10 @@ export default function AdminSettings() {
       return;
     }
     
-    // Check if user is admin
+    // Check if user is admin or employee
     const isAdmin = user?.role === "admin" || (user as any)?.email === "admin@rosae.com";
-    if (!isLoading && isAuthenticated && !isAdmin) {
+    const isEmployee = user?.role === "employee";
+    if (!isLoading && isAuthenticated && !isAdmin && !isEmployee) {
       toast({
         title: "Access Denied",
         description: "You don't have permission to access this page",

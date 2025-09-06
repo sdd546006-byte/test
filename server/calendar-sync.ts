@@ -12,6 +12,7 @@ interface ParsedBookingData {
   customerName: string;
   guests: number;
   phone?: string;
+  hasInvalidPhone?: boolean;
   cashAmount: number;
   upiAmount: number;
   totalAmount: number;
@@ -22,20 +23,39 @@ interface ParsedBookingData {
  * Parse event summary and description to extract booking information
  * Supports both detailed multiline format and simple fallback format
  */
-function parseEventToBooking(summary: string, description: string = ''): ParsedBookingData | null {
+function parseEventToBooking(summary: string, description: string = '', validTheaterNames: string[] = []): ParsedBookingData | null {
   const fullText = (summary + '\n' + description).trim();
-  
+
+
   try {
     // Try detailed multiline format first
     const lines = fullText.split('\n').map(line => line.trim()).filter(line => line);
+
     
     if (lines.length > 0) {
       // Theatre name from first token of first line
-      const theatreName = lines[0].split(/\s+/)[0] || 'Screen-1';
+      let theatreName = lines[0].split(/\s+/)[0] || 'Screen-1';
+
+      // Validate theater name against existing configuration
+      if (validTheaterNames.length > 0) {
+        const normalizedTheaterName = theatreName.toLowerCase().trim();
+        const matchedTheater = validTheaterNames.find(t =>
+          t.toLowerCase().trim() === normalizedTheaterName
+        );
+
+        if (!matchedTheater) {
+          console.log(`Skipping event - theater name "${theatreName}" not found in valid theaters: ${validTheaterNames.join(', ')}`);
+          return null;
+        }
+
+        // Use the exact case from configuration
+        theatreName = matchedTheater;
+      }
       
       let customerName = 'Walk-in';
       let guests = 2;
       let phone: string | undefined;
+      let hasInvalidPhone = false;
       let cashAmount = 0;
       let upiAmount = 0;
       let pending = 0;
@@ -50,10 +70,49 @@ function parseEventToBooking(summary: string, description: string = ''): ParsedB
           guests = parseInt(guestMatch[1], 10);
         }
         
-        // Look for phone number (10-digit)
-        const phoneMatch = line.match(/(?:^|\W)(\d{10})(?:$|\W)/);
+        // Look for phone number with comprehensive pattern matching
+        let phoneMatch = line.match(/(?:^|\W)([\d\s\-\+\(\)]{7,20})(?:$|\W)/);
+
+        // Fallback: look for any sequence of 7+ digits that could be a phone number
+        if (!phoneMatch) {
+          phoneMatch = line.match(/(\d{7,15})/);
+        }
+
         if (phoneMatch) {
-          phone = phoneMatch[1];
+          let rawPhone = phoneMatch[1];
+
+          // Comprehensive phone number normalization - apply ALL checks sequentially
+          let cleanedPhone = rawPhone
+            // Step 1: Remove all non-digit characters except +
+            .replace(/[^0-9+]/g, '');
+
+          // Step 2: Handle +91 prefix
+          if (cleanedPhone.startsWith('+91')) {
+            cleanedPhone = cleanedPhone.substring(3);
+          } else if (cleanedPhone.startsWith('91') && cleanedPhone.length >= 12) {
+            cleanedPhone = cleanedPhone.substring(2);
+          }
+
+          // Step 3: Remove leading zeros
+          cleanedPhone = cleanedPhone.replace(/^0+/, '');
+
+          // Step 4: Ensure we have exactly 10 digits
+          if (cleanedPhone.length >= 10) {
+            cleanedPhone = cleanedPhone.slice(-10);
+          }
+
+          // Step 5: Validate the final result
+          if (cleanedPhone.length === 10 && /^\d{10}$/.test(cleanedPhone)) {
+            phone = cleanedPhone;
+            console.log(`Phone number parsed successfully: ${rawPhone} -> ${phone}`);
+          } else {
+            console.log(`Invalid phone number after parsing: ${rawPhone} -> ${cleanedPhone}`);
+            if (cleanedPhone.length < 10) {
+              console.log(`❌ that particular booking has uneven phonennumber pls chek that`);
+            }
+            phone = undefined; // Invalid phone number
+            hasInvalidPhone = true; // Mark that an invalid phone was found
+          }
         }
         
         // Look for customer name after "Booking:" with better handling of Paid: suffix
@@ -123,21 +182,24 @@ function parseEventToBooking(summary: string, description: string = ''): ParsedB
           }
         }
       }
-      
+
+
       const totalAmount = cashAmount + upiAmount + pending;
       
       // If we have meaningful data, return it
       if (totalAmount > 0 || guests > 0 || customerName !== 'Walk-in') {
-        return {
+        const result = {
           theatreName,
           customerName,
           guests,
           phone,
+          hasInvalidPhone,
           cashAmount,
           upiAmount,
           totalAmount,
           pending
         };
+        return result;
       }
     }
     
@@ -145,13 +207,49 @@ function parseEventToBooking(summary: string, description: string = ''): ParsedB
     const fallbackMatch = summary.match(/^(.+?)\s*-\s*(\d+)\s*guests?\s*-\s*(.+?)(?:\s*\(([\d\s\-\+]+)\))?$/i);
     if (fallbackMatch) {
       const [, theatre, guestCount, name, phoneStr] = fallbackMatch;
-      const phone = phoneStr ? phoneStr.replace(/\D/g, '').slice(-10) : undefined;
+      let phone = undefined;
+      let hasInvalidPhone = false;
+      if (phoneStr) {
+        // Comprehensive phone number normalization for fallback parsing
+        let cleanedPhone = phoneStr
+          // Step 1: Remove all non-digit characters except +
+          .replace(/[^0-9+]/g, '');
+
+        // Step 2: Handle +91 prefix
+        if (cleanedPhone.startsWith('+91')) {
+          cleanedPhone = cleanedPhone.substring(3);
+        } else if (cleanedPhone.startsWith('91') && cleanedPhone.length >= 12) {
+          cleanedPhone = cleanedPhone.substring(2);
+        }
+
+        // Step 3: Remove leading zeros
+        cleanedPhone = cleanedPhone.replace(/^0+/, '');
+
+        // Step 4: Ensure we have exactly 10 digits
+        if (cleanedPhone.length >= 10) {
+          cleanedPhone = cleanedPhone.slice(-10);
+        }
+
+        // Step 5: Validate the final result
+        if (cleanedPhone.length === 10 && /^\d{10}$/.test(cleanedPhone)) {
+          phone = cleanedPhone;
+          console.log(`Fallback phone number parsed successfully: ${phoneStr} -> ${phone}`);
+        } else {
+          console.log(`Invalid fallback phone number: ${phoneStr} -> ${cleanedPhone}`);
+          if (cleanedPhone.length < 10) {
+            console.log(`❌ that particular booking has uneven phonennumber pls chek that`);
+          }
+          phone = undefined; // Invalid phone number
+          hasInvalidPhone = true; // Mark that an invalid phone was found
+        }
+      }
       
       return {
         theatreName: theatre.trim(),
         customerName: name.trim(),
         guests: parseInt(guestCount, 10),
         phone: phone && phone.length === 10 ? phone : undefined,
+        hasInvalidPhone,
         cashAmount: 0,
         upiAmount: 0,
         totalAmount: 0,
@@ -286,6 +384,21 @@ export function testEventParsing() {
         totalAmount: 1769,
         pending: 1019
       }
+    },
+    // Test case for the problematic phone number
+    {
+      summary: 'TEST',
+      description: '1 guest\nTest User\n+91 0962050-9390',
+      expected: {
+        theatreName: 'TEST',
+        customerName: 'Test User',
+        guests: 1,
+        phone: '9620509390',
+        cashAmount: 0,
+        upiAmount: 0,
+        totalAmount: 0,
+        pending: 0
+      }
     }
   ];
 
@@ -295,7 +408,7 @@ export function testEventParsing() {
 
   for (let i = 0; i < testCases.length; i++) {
     const testCase = testCases[i];
-    const result = parseEventToBooking(testCase.summary, testCase.description);
+    const result = parseEventToBooking(testCase.summary, testCase.description, ['DREAM', 'COSMOS', 'Screen-1', 'Screen-2', 'Screen-3', 'Theatre-2']);
     
     console.log(`\nTest Case ${i + 1}:`);
     console.log('Input:', { summary: testCase.summary, description: testCase.description });
@@ -335,34 +448,45 @@ export function testEventParsing() {
  */
 export async function syncGoogleCalendarToBookings(options: SyncOptions = {}) {
   console.log('Starting Google Calendar sync with options:', options);
-  
+
   // Check if sync is enabled
   if (!(await isSyncEnabled())) {
-    return { 
-      ok: false, 
+    return {
+      ok: false,
       message: 'Calendar sync is disabled in integration settings',
       scanned: 0,
       created: 0,
       updated: 0
     };
   }
-  
+
   // Get Google Calendar client
   const calendar = await getCalendarClient();
   if (!calendar) {
     throw new Error('Google Calendar client not available. Please authorize the application first.');
   }
-  
+
+  // Fetch existing theater names from configuration for validation
+  let validTheaterNames: string[] = [];
+  try {
+    const config = await storage.getConfig();
+    validTheaterNames = config.theatres || [];
+    console.log('Valid theater names for validation:', validTheaterNames);
+  } catch (error) {
+    console.error('Error fetching theater configuration:', error);
+    // Continue without validation if config fetch fails
+  }
+
   // Set up time window [today, today + syncWindowDays]
   const today = new Date();
   const syncWindowDays = await getSyncWindowDays();
   const endDate = new Date(today);
   endDate.setDate(today.getDate() + syncWindowDays);
-  
+
   const timeMin = options.timeMin || today.toISOString();
   const timeMax = options.timeMax || endDate.toISOString();
   const calendarId = options.calendarId || 'primary';
-  
+
   console.log(`Fetching events from ${timeMin} to ${timeMax} for calendar ${calendarId}`);
   
   try {
@@ -393,12 +517,29 @@ export async function syncGoogleCalendarToBookings(options: SyncOptions = {}) {
       
       const summary = event.summary || '';
       const description = event.description || '';
-      
+
+
       // Parse event to booking data
-      const bookingData = parseEventToBooking(summary, description);
+      const bookingData = parseEventToBooking(summary, description, validTheaterNames);
       if (!bookingData) {
-        console.log(`Skipping event "${summary}" - could not parse as booking`);
+        console.log(`Skipping event "${summary}" - could not parse as booking or invalid theater name`);
         continue;
+      }
+
+      // Additional phone number validation - skip if phone exists but is invalid or if invalid phone was detected
+      if ((bookingData.phone && !/^\d{10}$/.test(bookingData.phone)) || bookingData.hasInvalidPhone) {
+        console.log(`❌ Skipping event "${summary}" - invalid phone number format`);
+        console.log(`   Original description: ${description}`);
+        if (bookingData.hasInvalidPhone) {
+          console.log(`❌ that particular booking has uneven phonennumber pls chek that`);
+        }
+        console.log(`   Please update the phone number in your calendar event to a valid 10-digit format`);
+        continue;
+      }
+
+      // Log successful phone parsing for debugging
+      if (bookingData.phone) {
+        console.log(`✅ Phone parsed successfully: ${bookingData.phone}`);
       }
       
       // Compute booking date and time slot

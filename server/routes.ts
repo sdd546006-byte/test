@@ -118,6 +118,12 @@ export function registerWebhookRoutes(app: Express) {
 
 
 export async function registerRoutes(app: Express): Promise<Server> {
+  // Simple webhook notification function (no-op for now)
+  const sendWebhookNotification = async (type: string, data: any) => {
+    // Webhook notifications disabled for production deployment
+    console.log(`Webhook notification: ${type}`, data);
+  };
+
   // Set up session middleware with production-ready store
   // Trust proxy if running behind a reverse proxy (e.g., Render/NGINX)
   app.set('trust proxy', 1);
@@ -1218,6 +1224,39 @@ export async function registerRoutes(app: Express): Promise<Server> {
       if (isEmptyLike(pre.customerName)) pre.customerName = 'Walk-in';
       // Normalize date
       if (pre.bookingDate) pre.bookingDate = normalizeDate(pre.bookingDate);
+      // Normalize and validate phone number
+      if (pre.phoneNumber) {
+        let phone = String(pre.phoneNumber).trim();
+        let isValidPhone = true;
+
+        // Remove +91 prefix
+        if (phone.startsWith('+91')) {
+          phone = phone.substring(3).trim();
+        }
+        // Remove leading 0
+        if (phone.startsWith('0')) {
+          phone = phone.substring(1);
+        }
+        // Remove spaces and special characters
+        phone = phone.replace(/[\s\-\(\)\.]/g, '');
+
+        // Validate the cleaned phone number
+        if (!/^\d{10}$/.test(phone)) {
+          isValidPhone = false;
+          phone = '';
+        }
+
+        pre.phoneNumber = phone || null;
+
+        // If phone number is invalid, return error
+        if (String(pre.phoneNumber).trim() && !isValidPhone) {
+          return res.status(400).json({
+            message: 'Invalid phone number format in CSV import',
+            details: 'Phone numbers must be exactly 10 digits after removing spaces and special characters',
+            suggestion: 'Please check the phone number column in your CSV file'
+          });
+        }
+      }
       // Coerce numeric fields
       if (pre.guests !== undefined) pre.guests = toNum(pre.guests);
       if (pre.totalAmount !== undefined) pre.totalAmount = toNum(pre.totalAmount);
@@ -1413,10 +1452,48 @@ export async function registerRoutes(app: Express): Promise<Server> {
       if (!hasValidName) {
         pre.customerName = 'Walk-in';
       }
-      
+
       // Normalize date
       if (pre.bookingDate) pre.bookingDate = normalizeDate(pre.bookingDate);
-      
+
+      // Normalize and validate phone number
+      if (pre.phoneNumber) {
+        let phoneNumber = String(pre.phoneNumber).trim();
+        let isValidPhone = true;
+
+        // Remove +91 prefix
+        if (phoneNumber.startsWith('+91')) {
+          phoneNumber = phoneNumber.substring(3).trim();
+        }
+        // Remove leading 0
+        if (phoneNumber.startsWith('0')) {
+          phoneNumber = phoneNumber.substring(1);
+        }
+        // Remove spaces and special characters
+        phoneNumber = phoneNumber.replace(/[\s\-\(\)\.]/g, '');
+
+        // Validate the cleaned phone number
+        if (!/^\d{10}$/.test(phoneNumber)) {
+          isValidPhone = false;
+          phoneNumber = '';
+        }
+
+        pre.phoneNumber = phoneNumber || null;
+
+        // If phone number is invalid, return error
+        if (String(pre.phoneNumber).trim() && !isValidPhone) {
+          let errorMessage = 'Phone numbers must be exactly 10 digits after removing spaces and special characters';
+          if (phoneNumber.length < 10) {
+            errorMessage = 'that particular booking has uneven phonennumber pls chek that';
+          }
+          return res.status(400).json({
+            message: 'Invalid phone number format in CSV import',
+            details: errorMessage,
+            suggestion: 'Please check the phone number column in your CSV file'
+          });
+        }
+      }
+
       // Coerce numeric fields
       if (pre.guests !== undefined) pre.guests = toNum(pre.guests);
       if (pre.totalAmount !== undefined) pre.totalAmount = toNum(pre.totalAmount);
@@ -1425,7 +1502,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       if (pre.snacksAmount !== undefined) pre.snacksAmount = toNum(pre.snacksAmount);
       if (pre.snacksCash !== undefined) pre.snacksCash = toNum(pre.snacksCash);
       if (pre.snacksUpi !== undefined) pre.snacksUpi = toNum(pre.snacksUpi);
-      
+
       // If total is missing but parts are present, set total
       if ((!pre.totalAmount || pre.totalAmount === 0) && (pre.cashAmount || pre.upiAmount)) {
         pre.totalAmount = toNum(pre.cashAmount) + toNum(pre.upiAmount);
@@ -1503,7 +1580,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         console.error("Error ensuring user exists:", dbError);
         // Try to find any admin user as fallback
         const adminUsers = await storage.getAllUsers();
-        const adminUser = adminUsers.find((user) => user.role === "admin");
+        const adminUser = adminUsers.find((user: any) => user.role === "admin");
         if (adminUser) {
           creatorId = adminUser.id;
         }
@@ -2723,8 +2800,41 @@ export async function registerRoutes(app: Express): Promise<Server> {
         });
       }
 
-      // Add phone number if not provided
-      if (!bookingData.phoneNumber) {
+      // Normalize and validate phone number
+      if (bookingData.phoneNumber) {
+        let phoneNumber = String(bookingData.phoneNumber).trim();
+        let isValidPhone = true;
+
+        // Remove +91 prefix
+        if (phoneNumber.startsWith('+91')) {
+          phoneNumber = phoneNumber.substring(3).trim();
+        }
+        // Remove leading 0
+        if (phoneNumber.startsWith('0')) {
+          phoneNumber = phoneNumber.substring(1);
+        }
+        // Remove spaces and special characters
+        phoneNumber = phoneNumber.replace(/[\s\-\(\)\.]/g, '');
+
+        // Validate the cleaned phone number
+        if (!/^\d{10}$/.test(phoneNumber)) {
+          isValidPhone = false;
+          let errorMessage = 'Phone number must be exactly 10 digits';
+          if (phoneNumber.length < 10) {
+            errorMessage = 'that particular booking has uneven phonennumber pls chek that';
+          } else if (phoneNumber.length > 10) {
+            errorMessage = `Phone number is too long (${phoneNumber.length} digits). Must be exactly 10 digits.`;
+          }
+          return res.status(400).json({
+            message: 'Invalid phone number format in webhook',
+            details: errorMessage,
+            suggestion: 'Please provide a valid 10-digit phone number (e.g., 9876543210)'
+          });
+        }
+
+        // Update the booking data with normalized phone number
+        bookingData.phoneNumber = phoneNumber;
+      } else {
         console.log("No phone number provided in webhook booking");
       }
 
@@ -2962,12 +3072,52 @@ export async function registerRoutes(app: Express): Promise<Server> {
       if (!body.theatreName || !body.timeSlot || !body.customerName || !body.bookingDate) {
         return res.status(400).json({ message: "theatreName, timeSlot, customerName, bookingDate are required" });
       }
+      // Normalize and validate phone number
+      let phoneNumber = String(body.phoneNumber || '').trim();
+      let isValidPhone = true;
+      let phoneErrorMessage = '';
+
+      if (phoneNumber) {
+        // Remove +91 prefix
+        if (phoneNumber.startsWith('+91')) {
+          phoneNumber = phoneNumber.substring(3).trim();
+        }
+        // Remove leading 0
+        if (phoneNumber.startsWith('0')) {
+          phoneNumber = phoneNumber.substring(1);
+        }
+        // Remove spaces and special characters
+        phoneNumber = phoneNumber.replace(/[\s\-\(\)\.]/g, '');
+
+        // Validate the cleaned phone number
+        if (!/^\d{10}$/.test(phoneNumber)) {
+          isValidPhone = false;
+          if (phoneNumber.length < 10) {
+            phoneErrorMessage = 'that particular booking has uneven phonennumber pls chek that';
+          } else if (phoneNumber.length > 10) {
+            phoneErrorMessage = `Phone number is too long (${phoneNumber.length} digits). Must be exactly 10 digits.`;
+          } else {
+            phoneErrorMessage = 'Phone number contains invalid characters. Only digits are allowed.';
+          }
+          phoneNumber = '';
+        }
+      }
+
+      // If phone number is invalid, return error
+      if (body.phoneNumber && !isValidPhone) {
+        return res.status(400).json({
+          message: 'Invalid phone number format',
+          details: phoneErrorMessage,
+          suggestion: 'Please enter a valid 10-digit phone number (e.g., 9876543210)'
+        });
+      }
+
       const toCreate = {
         theatreName: String(body.theatreName),
         timeSlot: String(body.timeSlot),
         guests: Number(body.guests || 0),
         customerName: String(body.customerName || ''),
-        phoneNumber: String(body.phoneNumber || ''),
+        phoneNumber: phoneNumber || null,
         totalAmount: Number(body.totalAmount || 0),
         cashAmount: Number(body.cashAmount || 0),
         upiAmount: Number(body.upiAmount || 0),
@@ -2998,10 +3148,43 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const userId = req.user.claims.sub;
       const { id } = req.params;
 
+      // Normalize and validate phone number if provided
+      let phoneNumber = req.body.phoneNumber;
+      if (phoneNumber !== undefined) {
+        let originalPhone = String(phoneNumber).trim();
+        phoneNumber = originalPhone;
+
+        // Remove +91 prefix
+        if (phoneNumber.startsWith('+91')) {
+          phoneNumber = phoneNumber.substring(3).trim();
+        }
+        // Remove leading 0
+        if (phoneNumber.startsWith('0')) {
+          phoneNumber = phoneNumber.substring(1);
+        }
+        // Remove spaces and special characters
+        phoneNumber = phoneNumber.replace(/[\s\-\(\)\.]/g, '');
+
+        // Validate the cleaned phone number
+        if (!/^\d{10}$/.test(phoneNumber)) {
+          let errorMessage = 'Phone number must be exactly 10 digits';
+          if (phoneNumber.length < 10) {
+            errorMessage = 'that particular booking has uneven phonennumber pls chek that';
+          } else if (phoneNumber.length > 10) {
+            errorMessage = `Phone number is too long (${phoneNumber.length} digits). Must be exactly 10 digits.`;
+          }
+          return res.status(400).json({
+            message: 'Invalid phone number format',
+            details: errorMessage,
+            suggestion: 'Please enter a valid 10-digit phone number (e.g., 9876543210)'
+          });
+        }
+      }
+
       // Only validate the fields that can be updated
       const updateData = {
         guests: req.body.guests ? Number(req.body.guests) : undefined,
-        phoneNumber: req.body.phoneNumber || null,
+        phoneNumber: phoneNumber,
         totalAmount: req.body.totalAmount
           ? Number(req.body.totalAmount)
           : undefined,

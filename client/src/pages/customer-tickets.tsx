@@ -11,7 +11,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { Download, FileText, Filter, Printer, Search, Trash2, Edit3, X } from "lucide-react";
 
-const REASONS = ["Cancellation", "Refund", "Technical Issue", "Other"] as const;
+const REASONS = ["Cancellation", "Refund", "Technical Issue", "Reschedule", "Other"] as const;
 
 type Ticket = {
   id: string;

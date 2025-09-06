@@ -172,10 +172,11 @@ export function Sidebar() {
           );
         })}
         
-        {/* Admin-only navigation */}
-        {user && user.role === 'admin' && (
+        {/* Admin and Employee navigation */}
+        {user && (user.role === 'admin' || user.role === 'employee') && (
           <div className="mt-6 border-t border-gray-600 pt-6">
-            {adminOnlyItems.map((item) => {
+            {/* Show admin-only items only for admins */}
+            {user.role === 'admin' && adminOnlyItems.map((item) => {
               const Icon = item.icon;
               const isActive = location === item.href;
 
@@ -194,7 +195,10 @@ export function Sidebar() {
                 </a>
               );
             })}
-            {adminNavigationItems.map((item) => {
+            {/* Show Others page for both admin and employee */}
+            {adminNavigationItems
+              .filter(item => item.name === 'Others' || (user.role === 'admin' && item.adminOnly))
+              .map((item) => {
               const Icon = item.icon;
               const isActive = location === item.href;
 
