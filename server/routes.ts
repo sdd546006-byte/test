@@ -60,7 +60,11 @@ export function registerWebhookRoutes(app: Express) {
       const start = new Date(startIso);
       const end = new Date(endIso);
       const bookingDate = `${start.getFullYear()}-${pad(start.getMonth()+1)}-${pad(start.getDate())}`;
-      const timeSlot = `${pad(start.getHours())}:${pad(start.getMinutes())}-${pad(end.getHours())}:${pad(end.getMinutes())}`;
+
+      // Treat timeslot as string to avoid timezone conversion issues in production
+      const startTimeStr = startIso.substring(11, 16); // HH:MM format from ISO string
+      const endTimeStr = endIso.substring(11, 16); // HH:MM format from ISO string
+      const timeSlot = `${startTimeStr}-${endTimeStr}`;
 
       // Optional mapping from title if provided
       let theatreName = body.theatreName || 'Screen-1';
