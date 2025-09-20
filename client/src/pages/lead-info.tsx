@@ -88,6 +88,8 @@ export default function LeadInfoPage() {
 
   const { toast } = useToast();
 
+  const queryClient = useQueryClient();
+
   const createMutation = useMutation({
     mutationFn: async () => {
       const body = {
@@ -104,8 +106,8 @@ export default function LeadInfoPage() {
       return res.json();
     },
     onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/lead-infos"] });
       leadListQuery.refetch();
-      statsQuery.refetch();
       toast({ title: "Saved", description: "Lead info saved successfully" });
       // Clear input fields after save
       setTotalLeads("");

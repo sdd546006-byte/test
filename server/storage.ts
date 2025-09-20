@@ -1,10 +1,10 @@
 import { sql, eq, desc, and, like, gte, lte, inArray, asc } from "drizzle-orm";
 import { InsertLeadInfo, insertLeadInfoSchema, InsertRevenueGoal, insertRevenueGoalSchema } from "@shared/schema";
 import { db, execRaw } from "./db";
-import { 
-  users, bookings, expenses, leaveApplications, activityLogs, 
+import {
+  users, bookings, expenses, leaveApplications, activityLogs,
   calendarEvents, salesReports, configurations, adSpends, dailyIncome, customerTickets, loginTracker,
-  leaveTypes, leaveBalances, notifications, feedbacks, followUps, refundRequests, leadInfos, revenueGoals, reviews, sessions, googleTokens
+  leaveTypes, leaveBalances, notifications, feedbacks, followUps, refundRequests, leadInfos, revenueGoals, reviews, sessions, googleTokens, reschedules, notes, infrastructureIssues, tasks, infrastructureIssueComments
 } from "@shared/schema";
 import bcrypt from "bcryptjs";
 import { randomUUID } from "crypto";
@@ -123,9 +123,26 @@ export const storage = {
   },
 
   // Refund workflow
-  async createRefundRequest({ bookingId, amount, reason, requestedBy }: { bookingId: string; amount: number; reason: string; requestedBy: string; }) {
-    // Create request
-    const reqRow = (await db.insert(refundRequests).values({ bookingId, amount, reason, status: 'pending', requestedBy }).returning())[0];
+  async createRefundRequest({ bookingId, amount, reason, requestedBy, raisedBy }: { bookingId: string; amount: number; reason: string; requestedBy: string; raisedBy?: string; }) {
+    // Get user details to store the name
+    let requesterName = raisedBy;
+    if (!requesterName) {
+      const user = await this.getUser(requestedBy);
+      if (user) {
+        requesterName = `${user.firstName} ${user.lastName || ''}`.trim() || user.email;
+      }
+    }
+
+    // Create request with raisedBy field
+    const reqRow = (await db.insert(refundRequests).values({
+      bookingId,
+      amount,
+      reason,
+      status: 'pending',
+      requestedBy,
+      raisedBy: requesterName
+    }).returning())[0];
+
     // Update booking to pending
     await db.update(bookings)
       .set({ refundStatus: 'pending', refundAmount: amount, refundReason: reason, refundRequestedBy: requestedBy, updatedAt: sql`(CURRENT_TIMESTAMP)` })
@@ -134,10 +151,24 @@ export const storage = {
   },
 
   async listRefundRequests({ status }: { status?: 'pending' | 'approved' | 'rejected' } = {}) {
-    if (status) {
-      return db.query.refundRequests.findMany({ where: eq(refundRequests.status as any, status) as any, orderBy: [desc(refundRequests.createdAt)] });
-    }
-    return db.query.refundRequests.findMany({ orderBy: [desc(refundRequests.createdAt)] });
+    // Join with users table to get requester name
+    const whereClause = status ? eq(refundRequests.status as any, status) as any : undefined;
+
+    const rows = await db
+      .select({
+        refundRequest: refundRequests,
+        requesterName: sql`COALESCE(${users.firstName} || ' ' || ${users.lastName}, ${users.firstName}, ${users.lastName}, ${users.email})`,
+      })
+      .from(refundRequests)
+      .leftJoin(users, eq(refundRequests.requestedBy, users.id))
+      .where(whereClause)
+      .orderBy(desc(refundRequests.createdAt));
+
+    // Transform the results to include raisedBy field
+    return rows.map(row => ({
+      ...row.refundRequest,
+      raisedBy: row.requesterName || row.refundRequest.requestedBy, // Fallback to ID if name not found
+    }));
   },
 
   async approveRefundRequest(id: string, approverId: string) {
@@ -348,10 +379,32 @@ export const storage = {
   },
 
   async updateBooking(bookingId: string, updateData: any) {
+    // Get the current booking to check if date changed
+    const currentBooking = await this.getBookingById(bookingId);
+    const dateChanged = currentBooking && updateData.bookingDate && currentBooking.bookingDate !== updateData.bookingDate;
+
     const result = await db.update(bookings)
       .set(updateData)
       .where(eq(bookings.id, bookingId))
       .returning();
+
+    // If booking date changed, update affected daily income records
+    if (dateChanged && currentBooking) {
+      // Update the new date's daily income
+      await this.syncDailyIncomeFromBookings({
+        startDate: updateData.bookingDate,
+        endDate: updateData.bookingDate,
+        mode: 'overwrite'
+      });
+
+      // Update the old date's daily income
+      await this.syncDailyIncomeFromBookings({
+        startDate: currentBooking.bookingDate,
+        endDate: currentBooking.bookingDate,
+        mode: 'overwrite'
+      });
+    }
+
     return result[0];
   },
 
@@ -459,6 +512,8 @@ export const storage = {
     }
 
     let updated = 0;
+
+    // Handle the date range specified in opts
     for (const [date, agg] of byDate) {
       const gross = agg.cash + agg.upi; // otherPayments left as 0 for sync; can be extended
       const adjustedRevenue = Math.max(0, gross - agg.refund);
@@ -492,10 +547,75 @@ export const storage = {
       }
     }
 
+    // EDGE CASE FIX: Handle bookings that were moved OUT of the date range
+    // When a booking's date is changed, we need to recalculate the old date as well
+    if (opts?.startDate && opts?.endDate) {
+      // Find all daily income records in the range that might have stale data
+      const existingRecords = await db.query.dailyIncome.findMany({
+        where: and(
+          gte(dailyIncome.date as any, opts.startDate),
+          lte(dailyIncome.date as any, opts.endDate)
+        )
+      });
+
+      // For each existing record, recalculate from current bookings to ensure accuracy
+      for (const record of existingRecords as any[]) {
+        const date = record.date;
+        // Skip if we already processed this date above
+        if (byDate.has(date)) continue;
+
+        // Recalculate this date from current bookings
+        const dateBookings = await db.query.bookings.findMany({
+          where: eq(bookings.bookingDate as any, date)
+        });
+
+        if (dateBookings.length > 0) {
+          const agg = { cash: 0, upi: 0, shows: 0, refund: 0 };
+          for (const b of dateBookings as any[]) {
+            agg.cash += Number(b.cashAmount || 0);
+            agg.upi += Number(b.upiAmount || 0);
+            agg.shows += 1;
+            if (b.refundStatus === 'approved') agg.refund += Math.max(0, Number(b.refundAmount || 0));
+          }
+
+          const gross = agg.cash + agg.upi;
+          const adjustedRevenue = Math.max(0, gross - agg.refund);
+
+          await this.updateDailyIncome(record.id, {
+            date,
+            numberOfShows: agg.shows,
+            cashReceived: agg.cash,
+            upiReceived: agg.upi,
+            otherPayments: record.otherPayments || 0,
+            adjustedShows: agg.shows,
+            adjustedRevenue,
+            refundTotal: agg.refund,
+          });
+          updated++;
+        } else {
+          // No bookings left for this date, zero out the record
+          await this.updateDailyIncome(record.id, {
+            date,
+            numberOfShows: 0,
+            cashReceived: 0,
+            upiReceived: 0,
+            otherPayments: record.otherPayments || 0,
+            adjustedShows: 0,
+            adjustedRevenue: 0,
+            refundTotal: 0,
+          });
+          updated++;
+        }
+      }
+    }
+
     return { updated };
   },
 
   async deleteBooking(bookingId: string) {
+    // Get booking details before deletion to update daily income
+    const booking = await this.getBookingById(bookingId);
+
     // Delete dependent records first to satisfy FK constraints
     try {
       await db.delete(feedbacks).where(eq(feedbacks.bookingId, bookingId));
@@ -512,6 +632,15 @@ export const storage = {
 
     // Finally delete the booking itself
     await db.delete(bookings).where(eq(bookings.id, bookingId));
+
+    // Update daily income for the deleted booking's date
+    if (booking?.bookingDate) {
+      await this.syncDailyIncomeFromBookings({
+        startDate: booking.bookingDate,
+        endDate: booking.bookingDate,
+        mode: 'overwrite'
+      });
+    }
   },
 
   async getBookingsByDateRange(startDate: string, endDate: string) {
@@ -1633,40 +1762,72 @@ export const storage = {
       timeSlots: ['10:00 AM', '1:00 PM', '4:00 PM', '7:00 PM'],
       expenseCategories: ['Utilities', 'Maintenance', 'Staff Salaries', 'Equipment', 'Marketing', 'Rent', 'Supplies', 'Insurance', 'Other'],
       expenseCreators: ['Kumar', 'Rahul', 'Priya', 'Amit', 'Sneha'],
+      integrations: [],
+      generalSettings: {
+        theaterName: 'ROSAE Theatre',
+        contactEmail: 'contact@rosaetheatre.com',
+        phoneNumber: '+1 (555) 123-4567',
+        address: '123 Broadway Ave, New York, NY 10001',
+        enableNotifications: true,
+      },
+      bookingSettings: {
+        advanceBookingDays: 30,
+        maxTicketsPerBooking: 10,
+        enableOnlineBooking: true,
+        showSeatMap: true,
+      },
       integrationSettings: {}
     };
-    
+
     try {
       // Get theatres configuration
       const theatresConfig = await db.query.configurations.findFirst({
         where: eq(configurations.key, 'theatres')
       });
-      
+
       // Get time slots configuration
       const timeSlotsConfig = await db.query.configurations.findFirst({
         where: eq(configurations.key, 'timeSlots')
       });
-      
+
       // Get expense categories configuration
       const expenseCategoriesConfig = await db.query.configurations.findFirst({
         where: eq(configurations.key, 'expenseCategories')
       });
-      
+
       // Get expense creators configuration
       const expenseCreatorsConfig = await db.query.configurations.findFirst({
         where: eq(configurations.key, 'expenseCreators')
+      });
+
+      // Get integrations configuration
+      const integrationsConfig = await db.query.configurations.findFirst({
+        where: eq(configurations.key, 'integrations')
+      });
+
+      // Get general settings configuration
+      const generalSettingsConfig = await db.query.configurations.findFirst({
+        where: eq(configurations.key, 'generalSettings')
+      });
+
+      // Get booking settings configuration
+      const bookingSettingsConfig = await db.query.configurations.findFirst({
+        where: eq(configurations.key, 'bookingSettings')
       });
 
       // Get integration settings
       const integrationSettingsConfig = await db.query.configurations.findFirst({
         where: eq(configurations.key, 'integrationSettings')
       });
-      
+
       return {
         theatres: theatresConfig ? JSON.parse(theatresConfig.value) : defaultConfig.theatres,
         timeSlots: timeSlotsConfig ? JSON.parse(timeSlotsConfig.value) : defaultConfig.timeSlots,
         expenseCategories: expenseCategoriesConfig ? JSON.parse(expenseCategoriesConfig.value) : defaultConfig.expenseCategories,
         expenseCreators: expenseCreatorsConfig ? JSON.parse(expenseCreatorsConfig.value) : defaultConfig.expenseCreators,
+        integrations: integrationsConfig ? JSON.parse(integrationsConfig.value) : defaultConfig.integrations,
+        generalSettings: generalSettingsConfig ? JSON.parse(generalSettingsConfig.value) : defaultConfig.generalSettings,
+        bookingSettings: bookingSettingsConfig ? JSON.parse(bookingSettingsConfig.value) : defaultConfig.bookingSettings,
         integrationSettings: integrationSettingsConfig ? JSON.parse(integrationSettingsConfig.value) : defaultConfig.integrationSettings
       };
     } catch (error) {
@@ -1675,7 +1836,7 @@ export const storage = {
     }
   },
   
-  async updateConfig({ theatres, timeSlots, expenseCategories, expenseCreators, integrationSettings }: { theatres: string[], timeSlots: string[], expenseCategories?: string[], expenseCreators?: string[], integrationSettings?: any }, userId: string) {
+  async updateConfig({ theatres, timeSlots, expenseCategories, expenseCreators, integrations, generalSettings, bookingSettings, integrationSettings }: { theatres: string[], timeSlots: string[], expenseCategories?: string[], expenseCreators?: string[], integrations?: string[], generalSettings?: any, bookingSettings?: any, integrationSettings?: any }, userId: string) {
     try {
       // Update theatres configuration
       await db.insert(configurations)
@@ -1692,7 +1853,7 @@ export const storage = {
             updatedAt: sql`(CURRENT_TIMESTAMP)`
           }
         });
-      
+
       // Update time slots configuration
       await db.insert(configurations)
         .values({
@@ -1708,7 +1869,7 @@ export const storage = {
             updatedAt: sql`(CURRENT_TIMESTAMP)`
           }
         });
-      
+
       // Update expense categories configuration if provided
       if (expenseCategories) {
         await db.insert(configurations)
@@ -1726,7 +1887,7 @@ export const storage = {
             }
           });
       }
-      
+
       // Update expense creators configuration if provided
       if (expenseCreators) {
         await db.insert(configurations)
@@ -1739,6 +1900,60 @@ export const storage = {
             target: configurations.key,
             set: {
               value: JSON.stringify(expenseCreators),
+              updatedBy: userId,
+              updatedAt: sql`(CURRENT_TIMESTAMP)`
+            }
+          });
+      }
+
+      // Update integrations configuration if provided
+      if (integrations) {
+        await db.insert(configurations)
+          .values({
+            key: 'integrations',
+            value: JSON.stringify(integrations),
+            updatedBy: userId
+          })
+          .onConflictDoUpdate({
+            target: configurations.key,
+            set: {
+              value: JSON.stringify(integrations),
+              updatedBy: userId,
+              updatedAt: sql`(CURRENT_TIMESTAMP)`
+            }
+          });
+      }
+
+      // Update general settings if provided
+      if (generalSettings) {
+        await db.insert(configurations)
+          .values({
+            key: 'generalSettings',
+            value: JSON.stringify(generalSettings),
+            updatedBy: userId
+          })
+          .onConflictDoUpdate({
+            target: configurations.key,
+            set: {
+              value: JSON.stringify(generalSettings),
+              updatedBy: userId,
+              updatedAt: sql`(CURRENT_TIMESTAMP)`
+            }
+          });
+      }
+
+      // Update booking settings if provided
+      if (bookingSettings) {
+        await db.insert(configurations)
+          .values({
+            key: 'bookingSettings',
+            value: JSON.stringify(bookingSettings),
+            updatedBy: userId
+          })
+          .onConflictDoUpdate({
+            target: configurations.key,
+            set: {
+              value: JSON.stringify(bookingSettings),
               updatedBy: userId,
               updatedAt: sql`(CURRENT_TIMESTAMP)`
             }
@@ -1762,8 +1977,8 @@ export const storage = {
             }
           });
       }
-      
-      return { theatres, timeSlots, expenseCategories, expenseCreators, integrationSettings };
+
+      return { theatres, timeSlots, expenseCategories, expenseCreators, integrations, generalSettings, bookingSettings, integrationSettings };
     } catch (error) {
       console.error('Error updating configuration:', error);
       throw error;
@@ -2058,5 +2273,321 @@ export const storage = {
       console.error('Error deleting Google token:', error);
       throw error;
     }
+  },
+
+  // Reschedule operations
+  async createReschedule(data: { bookingId: string; oldDate: string; oldTimeSlot: string; newDate: string; newTimeSlot: string; reason: string; createdBy?: string; createdAt?: string }) {
+    const result = await db.insert(reschedules).values(data).returning();
+    return result[0];
+  },
+
+  async getReschedules(filters?: { startDate?: string; endDate?: string; phone?: string }, page: number = 1, pageSize: number = 10) {
+    const offset = (page - 1) * pageSize;
+    let whereParts: any[] = [];
+
+    if (filters?.startDate) {
+      whereParts.push(sql`${reschedules.createdAt} >= ${filters.startDate}`);
+    }
+    if (filters?.endDate) {
+      whereParts.push(sql`${reschedules.createdAt} <= ${filters.endDate}`);
+    }
+
+    const whereClause = whereParts.length ? and(...whereParts) : undefined;
+
+    // Join with bookings to get customer phone if phone filter is provided
+    if (filters?.phone) {
+      const rows = await db
+        .select({ reschedule: reschedules, booking: bookings })
+        .from(reschedules)
+        .leftJoin(bookings, eq(reschedules.bookingId, bookings.id))
+        .where(whereClause)
+        .orderBy(desc(reschedules.createdAt))
+        .limit(pageSize)
+        .offset(offset);
+
+      const filteredRows = rows
+        .filter(r => r.booking?.phoneNumber?.includes(filters.phone!))
+        .map(r => ({
+          ...r.reschedule,
+          customer_phone: r.booking?.phoneNumber,
+          customer_name: r.booking?.customerName,
+        }));
+
+      // Get total count for pagination
+      const countRows = await db
+        .select({ count: sql`count(*)` })
+        .from(reschedules)
+        .leftJoin(bookings, eq(reschedules.bookingId, bookings.id))
+        .where(whereClause);
+
+      const total = Number(countRows[0]?.count || 0);
+      const filteredTotal = filteredRows.length; // Approximate for phone filter
+
+      return {
+        reschedules: filteredRows,
+        pagination: {
+          total: filteredTotal,
+          page,
+          pageSize,
+          totalPages: Math.ceil(filteredTotal / pageSize)
+        }
+      };
+    }
+
+    // Get total count for pagination
+    const countQuery = db.select({ count: sql`count(*)` }).from(reschedules).where(whereClause);
+    const countResult = await countQuery.execute();
+    const total = Number(countResult[0]?.count || 0);
+
+    const reschedules = await db.query.reschedules.findMany({
+      where: whereClause,
+      orderBy: [desc(reschedules.createdAt)],
+      limit: pageSize,
+      offset: offset
+    });
+
+    return {
+      reschedules,
+      pagination: {
+        total,
+        page,
+        pageSize,
+        totalPages: Math.ceil(total / pageSize)
+      }
+    };
+  },
+
+  // Leave type operations
+  async deleteLeaveType(id: string) {
+    await db.delete(leaveTypes).where(eq(leaveTypes.id, id));
+  },
+
+  // Notes operations
+  async createNote(data: { title: string; description?: string; reminderDate?: string; status?: string; createdBy: string; assignedEmployees?: string; bookingId?: string | null }) {
+    const result = await db.insert(notes).values({
+      title: data.title,
+      description: data.description || null,
+      reminderDate: data.reminderDate || null,
+      status: data.status || 'pending',
+      createdBy: data.createdBy,
+      assignedEmployees: data.assignedEmployees || null,
+      bookingId: data.bookingId || null,
+    }).returning();
+    return result[0];
+  },
+
+  async getNotes(filters?: { page?: number; pageSize?: number; status?: string; assignedEmployee?: string; search?: string; createdBy?: string }) {
+    const page = filters?.page ?? 1;
+    const pageSize = filters?.pageSize ?? 10;
+    const offset = (page - 1) * pageSize;
+
+    const whereParts: any[] = [];
+
+    if (filters?.status) {
+      whereParts.push(eq(notes.status, filters.status));
+    }
+
+    if (filters?.createdBy) {
+      whereParts.push(eq(notes.createdBy, filters.createdBy));
+    }
+
+    if (filters?.search) {
+      whereParts.push(sql`(${notes.title} LIKE ${`%${filters.search}%`} OR ${notes.description} LIKE ${`%${filters.search}%`})`);
+    }
+
+    // Handle assignedEmployees filter - check if user ID is in the JSON array
+    if (filters?.assignedEmployee) {
+      whereParts.push(sql`${notes.assignedEmployees} LIKE ${`%${filters.assignedEmployee}%`}`);
+    }
+
+    const whereClause = whereParts.length ? and(...whereParts) : undefined;
+
+    const rows = await db.query.notes.findMany({
+      where: whereClause,
+      orderBy: [desc(notes.createdAt)],
+      limit: pageSize,
+      offset,
+    });
+
+    const countQuery = db.select({ count: sql`COUNT(*)` }).from(notes).where(whereClause);
+    const countResult = await countQuery.execute();
+    const total = Number(countResult[0]?.count || 0);
+
+    return {
+      notes: rows,
+      pagination: {
+        total,
+        page,
+        pageSize,
+        totalPages: Math.ceil(total / pageSize)
+      }
+    };
+  },
+
+  async updateNote(id: string, data: Partial<{ title: string; description?: string; reminderDate?: string; status?: string; assignedEmployees?: string; bookingId?: string | null }>) {
+    const result = await db.update(notes)
+      .set({ ...data, updatedAt: sql`(CURRENT_TIMESTAMP)` })
+      .where(eq(notes.id, id))
+      .returning();
+    return result[0];
+  },
+
+  async deleteNote(id: string) {
+    await db.delete(notes).where(eq(notes.id, id));
+    return true;
+  },
+
+  // Infrastructure Issues operations
+  async getInfrastructureIssues(filters?: { page?: number; pageSize?: number; status?: string; assignedEmployee?: string; search?: string }) {
+    const page = filters?.page ?? 1;
+    const pageSize = filters?.pageSize ?? 10;
+    const offset = (page - 1) * pageSize;
+
+    const whereParts: any[] = [];
+
+    if (filters?.status) {
+      whereParts.push(eq(infrastructureIssues.status, filters.status));
+    }
+
+    if (filters?.assignedEmployee) {
+      whereParts.push(eq(infrastructureIssues.assignedEmployee, filters.assignedEmployee));
+    }
+
+    if (filters?.search) {
+      whereParts.push(sql`(${infrastructureIssues.title} LIKE ${`%${filters.search}%`} OR ${infrastructureIssues.description} LIKE ${`%${filters.search}%`})`);
+    }
+
+    const whereClause = whereParts.length ? and(...whereParts) : undefined;
+
+    const rows = await db.query.infrastructureIssues.findMany({
+      where: whereClause,
+      orderBy: [desc(infrastructureIssues.createdAt)],
+      limit: pageSize,
+      offset,
+    });
+
+    const countQuery = db.select({ count: sql`COUNT(*)` }).from(infrastructureIssues).where(whereClause);
+    const countResult = await countQuery.execute();
+    const total = Number(countResult[0]?.count || 0);
+
+    return {
+      issues: rows,
+      pagination: {
+        total,
+        page,
+        pageSize,
+        totalPages: Math.ceil(total / pageSize)
+      }
+    };
+  },
+
+  async getInfrastructureIssue(id: string) {
+    return db.query.infrastructureIssues.findFirst({
+      where: eq(infrastructureIssues.id, id),
+    });
+  },
+
+  async createInfrastructureIssue(data: any) {
+    const result = await db.insert(infrastructureIssues).values(data).returning();
+    return result[0];
+  },
+
+  async updateInfrastructureIssue(id: string, data: any) {
+    const result = await db.update(infrastructureIssues)
+      .set({ ...data, updatedAt: sql`(CURRENT_TIMESTAMP)` })
+      .where(eq(infrastructureIssues.id, id))
+      .returning();
+    return result[0];
+  },
+
+  async deleteInfrastructureIssue(id: string) {
+    await db.delete(infrastructureIssues).where(eq(infrastructureIssues.id, id));
+    return true;
+  },
+
+  // Tasks operations
+  async getTasks(filters?: { page?: number; pageSize?: number; status?: string; assignedUsers?: string; search?: string }) {
+    const page = filters?.page ?? 1;
+    const pageSize = filters?.pageSize ?? 10;
+    const offset = (page - 1) * pageSize;
+
+    const whereParts: any[] = [];
+
+    if (filters?.status) {
+      whereParts.push(eq(tasks.status, filters.status));
+    }
+
+    if (filters?.assignedUsers) {
+      whereParts.push(sql`${tasks.assignedUsers} LIKE ${`%${filters.assignedUsers}%`}`);
+    }
+
+    if (filters?.search) {
+      whereParts.push(sql`(${tasks.title} LIKE ${`%${filters.search}%`} OR ${tasks.description} LIKE ${`%${filters.search}%`})`);
+    }
+
+    const whereClause = whereParts.length ? and(...whereParts) : undefined;
+
+    const rows = await db.query.tasks.findMany({
+      where: whereClause,
+      orderBy: [desc(tasks.createdAt)],
+      limit: pageSize,
+      offset,
+    });
+
+    const countQuery = db.select({ count: sql`COUNT(*)` }).from(tasks).where(whereClause);
+    const countResult = await countQuery.execute();
+    const total = Number(countResult[0]?.count || 0);
+
+    return {
+      tasks: rows,
+      pagination: {
+        total,
+        page,
+        pageSize,
+        totalPages: Math.ceil(total / pageSize)
+      }
+    };
+  },
+
+  async getTask(id: string) {
+    return db.query.tasks.findFirst({
+      where: eq(tasks.id, id),
+    });
+  },
+
+  async createTask(data: any) {
+    const result = await db.insert(tasks).values(data).returning();
+    return result[0];
+  },
+
+  async updateTask(id: string, data: any) {
+    const result = await db.update(tasks)
+      .set({ ...data, updatedAt: sql`(CURRENT_TIMESTAMP)` })
+      .where(eq(tasks.id, id))
+      .returning();
+    return result[0];
+  },
+
+  async deleteTask(id: string) {
+    await db.delete(tasks).where(eq(tasks.id, id));
+    return true;
+  },
+
+  // Infrastructure Issue Comments operations
+  async getInfrastructureIssueComments(issueId: string) {
+    return db.query.infrastructureIssueComments.findMany({
+      where: eq(infrastructureIssueComments.issueId, issueId),
+      orderBy: [desc(infrastructureIssueComments.createdAt)],
+    });
+  },
+
+  async createInfrastructureIssueComment(data: any) {
+    const result = await db.insert(infrastructureIssueComments).values(data).returning();
+    return result[0];
+  },
+
+  async deleteInfrastructureIssueComment(id: string) {
+    await db.delete(infrastructureIssueComments).where(eq(infrastructureIssueComments.id, id));
+    return true;
   },
 };

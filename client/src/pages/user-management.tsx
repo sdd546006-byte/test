@@ -94,7 +94,7 @@ export default function UserManagement() {
 
   // Fetch all users
   const { data: usersResponse, isLoading: usersLoading, error: usersError } = useQuery<{rows: User[], pagination: any}>({
-    queryKey: ["/api/users"],
+    queryKey: ["/api/users/manage"],
     enabled: isAuthenticated && isAdmin,
     retry: 1
   });

@@ -3,14 +3,14 @@ import { useAuth, type User } from "@/hooks/useAuth";
 import { useSidebar } from "@/contexts/SidebarContext";
 import { cn } from "@/lib/utils";
 import { useToast } from "@/hooks/use-toast";
-import { 
+import {
   Theater,
-  BarChart3, 
-  Plus, 
-  Ticket, 
-  PieChart, 
-  Wallet, 
-  Calendar, 
+  BarChart3,
+  Plus,
+  Ticket,
+  PieChart,
+  Wallet,
+  Calendar,
   Users,
   LogOut,
   Shield,
@@ -22,7 +22,8 @@ import {
   IndianRupee,
   UserCheck,
   CalendarDays,
-  Bell
+  Bell,
+  CheckCircle
 } from "lucide-react";
 
 const navigationItems = [
@@ -32,12 +33,16 @@ const navigationItems = [
   { name: "CRM", href: "/crm", icon: UserCheck },
   { name: "New Booking", href: "/bookings", icon: Plus, action: "new-booking" },
   { name: "All Bookings", href: "/bookings", icon: Ticket },
+  { name: "Notes", href: "/notes", icon: ClipboardCheck },
   { name: "Daily Income", href: "/daily-income", icon: IndianRupee },
   { name: "Feedback Management", href: "/feedback-management", icon: Calendar },
   { name: "Follow-ups", href: "/follow-ups", icon: CalendarDays },
   { name: "LeadInfo", href: "/lead-info", icon: CalendarDays },
   { name: "Customer Tickets", href: "/customer-tickets", icon: Ticket },
+  { name: "Infrastructure", href: "/infrastructure", icon: Shield },
+  { name: "Tasks", href: "/tasks", icon: CheckCircle },
   { name: "Refunds", href: "/refunds", icon: Wallet },
+  { name: "Reschedule", href: "/reschedule", icon: Calendar },
   { name: "Leave Management", href: "/leave-management", icon: Calendar },
 ];
 

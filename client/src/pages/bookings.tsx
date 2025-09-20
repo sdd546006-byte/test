@@ -90,7 +90,30 @@ export default function Bookings() {
   // Edit booking mutation
   const editBookingMutation = useMutation({
     mutationFn: async (bookingData: any) => {
-      const response = await apiRequest("PATCH", `/api/bookings/${editingBooking.id}`, bookingData);
+      // Validate total amount calculation
+      const mainCash = bookingData.cashAmount || 0;
+      const mainUpi = bookingData.upiAmount || 0;
+      const snacksCash = bookingData.snacksCash || 0;
+      const snacksUpi = bookingData.snacksUpi || 0;
+      const totalAmount = bookingData.totalAmount || 0;
+
+      const calculatedTotal = mainCash + mainUpi + snacksCash + snacksUpi;
+
+      // Allow small floating point tolerance (0.01)
+      if (Math.abs(calculatedTotal - totalAmount) > 0.01) {
+        throw new Error(
+          `Total Amount mismatch! Expected: ₹${calculatedTotal.toFixed(2)}, but entered: ₹${totalAmount.toFixed(2)}. ` +
+          `Please ensure Total Amount = Cash Amount + UPI Amount + Snacks Cash + Snacks UPI.`
+        );
+      }
+
+      // Combine snacks amounts with main amounts before sending to server
+      const updatedData = {
+        ...bookingData,
+        cashAmount: mainCash + snacksCash,
+        upiAmount: mainUpi + snacksUpi,
+      };
+      const response = await apiRequest("PATCH", `/api/bookings/${editingBooking.id}`, updatedData);
       return await response.json();
     },
     onSuccess: () => {
@@ -105,7 +128,7 @@ export default function Bookings() {
     },
     onError: (error: Error) => {
       toast({
-        title: "Error",
+        title: "Validation Error",
         description: error.message || "Failed to update booking",
         variant: "destructive",
       });
@@ -187,6 +210,9 @@ export default function Bookings() {
     const refundStatus = booking.refundStatus as string | undefined;
     const refundAmount = Number(booking.refundAmount || 0);
 
+    // If total amount is 0, it's an Influencer booking
+    if (total === 0) return 'influencer';
+
     if (refundStatus === 'approved' && refundAmount > 0) {
       if (refundAmount >= total - 0.01) return 'full_refund';
       return 'partial_refund';
@@ -204,6 +230,7 @@ export default function Bookings() {
       case 'refund_pending': return 'Refund Pending';
       case 'full_payment': return 'FP'; // Full Payment
       case 'partial_payment': return 'PP'; // Partial Payment
+      case 'influencer': return 'Influencer';
       default: return '—';
     }
   };
@@ -215,6 +242,7 @@ export default function Bookings() {
       case 'refund_pending': return 'bg-orange-600/20 text-orange-400 border-orange-600/30';
       case 'full_payment': return 'bg-green-600/20 text-green-400 border-green-600/30';
       case 'partial_payment': return 'bg-yellow-600/20 text-yellow-400 border-yellow-600/30';
+      case 'influencer': return 'bg-purple-600/20 text-purple-400 border-purple-600/30';
       default: return 'bg-gray-600/20 text-gray-300 border-gray-600/30';
     }
   };
@@ -269,6 +297,7 @@ export default function Bookings() {
           const paid = Number(b.cashAmount || 0) + Number(b.upiAmount || 0);
           const refundStatus = b.refundStatus as string | undefined;
           const refundAmount = Number(b.refundAmount || 0);
+          if (total === 0) return 'Influencer';
           if (refundStatus === 'approved' && refundAmount > 0) return refundAmount >= total - 0.01 ? 'Full Refund' : 'Partial Refund';
           if (refundStatus === 'pending') return 'Refund Pending';
           if (paid >= total - 0.01) return 'Full Payment';
@@ -380,6 +409,7 @@ export default function Bookings() {
               .refund-full { background-color: #fecaca; color: #991b1b; }
               .refund-partial { background-color: #fde68a; color: #92400e; }
               .refund-pending { background-color: #ffedd5; color: #9a3412; }
+              .influencer { background-color: #e9d5ff; color: #6b21a8; }
               .footer { margin-top: 30px; text-align: center; color: #666; font-size: 12px; }
             </style>
           </head>
@@ -418,14 +448,17 @@ export default function Bookings() {
                   const refundStatus = booking.refundStatus as string | undefined;
                   const refundAmount = Number(booking.refundAmount || 0);
                   let status = 'Partial Payment';
-                  if (refundStatus === 'approved' && refundAmount > 0) {
+                  if (total === 0) {
+                    status = 'Influencer';
+                  } else if (refundStatus === 'approved' && refundAmount > 0) {
                     status = refundAmount >= total - 0.01 ? 'Full Refund' : 'Partial Refund';
                   } else if (refundStatus === 'pending') {
                     status = 'Refund Pending';
                   } else if (paid >= total - 0.01) {
                     status = 'Full Payment';
                   }
-                  const statusClass = status === 'Full Refund' ? 'refund-full'
+                  const statusClass = status === 'Influencer' ? 'influencer'
+                    : status === 'Full Refund' ? 'refund-full'
                     : status === 'Partial Refund' ? 'refund-partial'
                     : status === 'Refund Pending' ? 'refund-pending'
                     : status === 'Full Payment' ? 'payment-full'
@@ -906,7 +939,12 @@ export default function Bookings() {
                           </td>
                           <td className="py-4">
                             <div className="flex space-x-2">
-                              {!booking.reviewFlag && (
+                              {(booking.repeatCount || 0) > 0 ? (
+                                <span className="inline-flex items-center gap-1 text-xs px-2.5 py-1 rounded-full border border-orange-600/40 bg-orange-500/10 text-orange-300 shadow-sm">
+                                  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" className="w-3.5 h-3.5"><path fillRule="evenodd" d="M2.25 12c0-5.385 4.365-9.75 9.75-9.75s9.75 4.365 9.75 9.75-4.365 9.75-9.75 9.75S2.25 17.385 2.25 12Zm13.36-1.814a.75.75 0 1 0-1.22-.872l-3.236 4.528L9.53 12.53a.75.75 0 0 0-1.06 1.06l2.25 2.25a.75.75 0 0 0 1.154-.114l3.736-5.54Z" clipRule="evenodd" /></svg>
+                                  Previously Review Submitted
+                                </span>
+                              ) : !booking.reviewFlag ? (
                                 <>
                                   {/* CRL button with tooltip */}
                                   <TooltipProvider>
@@ -977,8 +1015,7 @@ export default function Bookings() {
                                     </Tooltip>
                                   </TooltipProvider>
                                 </>
-                              )}
-                              {booking.reviewFlag && (
+                              ) : (
                                 <span className="inline-flex items-center gap-1 text-xs px-2.5 py-1 rounded-full border border-green-600/40 bg-green-500/10 text-green-300 shadow-sm">
                                   <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" className="w-3.5 h-3.5"><path fillRule="evenodd" d="M2.25 12c0-5.385 4.365-9.75 9.75-9.75s9.75 4.365 9.75 9.75-4.365 9.75-9.75 9.75S2.25 17.385 2.25 12Zm13.36-1.814a.75.75 0 1 0-1.22-.872l-3.236 4.528L9.53 12.53a.75.75 0 0 0-1.06 1.06l2.25 2.25a.75.75 0 0 0 1.154-.114l3.736-5.54Z" clipRule="evenodd" /></svg>
                                   Review submitted
@@ -1290,22 +1327,16 @@ export default function Bookings() {
                     type="number"
                     step="0.01"
                     value={editingBooking.totalAmount}
-                    onChange={(e) => {
-                      const newTotal = parseFloat(e.target.value) || 0;
-                      const originalAmount = (editingBooking.cashAmount + editingBooking.upiAmount) || editingBooking.totalAmount;
-                      const snacksAmount = editingBooking.snacksAmount || 0;
-                      // If user manually changes total, adjust cash/upi to match
-                      const newCash = Math.max(0, newTotal - editingBooking.upiAmount);
-                      setEditingBooking({
-                        ...editingBooking,
-                        totalAmount: newTotal,
-                        cashAmount: newCash
-                      });
-                    }}
+                    onChange={(e) => setEditingBooking({
+                      ...editingBooking,
+                      totalAmount: parseFloat(e.target.value) || 0
+                    })}
                     className="bg-gray-800 border-gray-600 text-white mt-1"
                     data-testid="input-edit-total"
                   />
-                  <p className="text-xs text-gray-400 mt-1">Auto-calculated from booking + snacks</p>
+                  <p className="text-xs text-gray-400 mt-1">
+                    Expected: ₹{((editingBooking.cashAmount || 0) + (editingBooking.upiAmount || 0) + (editingBooking.snacksCash || 0) + (editingBooking.snacksUpi || 0)).toFixed(2)}
+                  </p>
                 </div>
 
                 <div>
@@ -1314,17 +1345,10 @@ export default function Bookings() {
                     type="number"
                     step="0.01"
                     value={editingBooking.cashAmount}
-                    onChange={(e) => {
-                      const cashAmount = parseFloat(e.target.value) || 0;
-                      const upiAmount = editingBooking.upiAmount;
-                      const snacksAmount = editingBooking.snacksAmount || 0;
-                      const newTotal = cashAmount + upiAmount + snacksAmount;
-                      setEditingBooking({
-                        ...editingBooking,
-                        cashAmount,
-                        totalAmount: newTotal
-                      });
-                    }}
+                    onChange={(e) => setEditingBooking({
+                      ...editingBooking,
+                      cashAmount: parseFloat(e.target.value) || 0
+                    })}
                     className="bg-gray-800 border-gray-600 text-white mt-1"
                     data-testid="input-edit-cash"
                   />
@@ -1336,17 +1360,10 @@ export default function Bookings() {
                     type="number"
                     step="0.01"
                     value={editingBooking.upiAmount}
-                    onChange={(e) => {
-                      const upiAmount = parseFloat(e.target.value) || 0;
-                      const cashAmount = editingBooking.cashAmount;
-                      const snacksAmount = editingBooking.snacksAmount || 0;
-                      const newTotal = cashAmount + upiAmount + snacksAmount;
-                      setEditingBooking({
-                        ...editingBooking,
-                        upiAmount,
-                        totalAmount: newTotal
-                      });
-                    }}
+                    onChange={(e) => setEditingBooking({
+                      ...editingBooking,
+                      upiAmount: parseFloat(e.target.value) || 0
+                    })}
                     className="bg-gray-800 border-gray-600 text-white mt-1"
                     data-testid="input-edit-upi"
                   />
@@ -1358,20 +1375,13 @@ export default function Bookings() {
                     type="number"
                     step="0.01"
                     value={editingBooking.snacksAmount || 0}
-                    onChange={(e) => {
-                      const snacksAmount = parseFloat(e.target.value) || 0;
-                      const originalAmount = editingBooking.cashAmount + editingBooking.upiAmount;
-                      const newTotal = originalAmount + snacksAmount;
-                      setEditingBooking({
-                        ...editingBooking,
-                        snacksAmount,
-                        totalAmount: newTotal
-                      });
-                    }}
+                    onChange={(e) => setEditingBooking({
+                      ...editingBooking,
+                      snacksAmount: parseFloat(e.target.value) || 0
+                    })}
                     className="bg-gray-800 border-gray-600 text-white mt-1"
                     data-testid="input-edit-snacks-total"
                   />
-                  <p className="text-xs text-gray-400 mt-1">Will be added to total amount</p>
                 </div>
 
                 <div>
@@ -1381,12 +1391,10 @@ export default function Bookings() {
                     step="0.01"
                     value={editingBooking.snacksCash || 0}
                     onChange={(e) => {
-                      const snacksCash = parseFloat(e.target.value) || 0;
-                      const snacksUpi = Math.max(0, (editingBooking.snacksAmount || 0) - snacksCash);
+                      const newSnacksCash = parseFloat(e.target.value) || 0;
                       setEditingBooking({
                         ...editingBooking,
-                        snacksCash,
-                        snacksUpi
+                        snacksCash: newSnacksCash
                       });
                     }}
                     className="bg-gray-800 border-gray-600 text-white mt-1"
@@ -1401,12 +1409,10 @@ export default function Bookings() {
                     step="0.01"
                     value={editingBooking.snacksUpi || 0}
                     onChange={(e) => {
-                      const snacksUpi = parseFloat(e.target.value) || 0;
-                      const snacksCash = Math.max(0, (editingBooking.snacksAmount || 0) - snacksUpi);
+                      const newSnacksUpi = parseFloat(e.target.value) || 0;
                       setEditingBooking({
                         ...editingBooking,
-                        snacksUpi,
-                        snacksCash
+                        snacksUpi: newSnacksUpi
                       });
                     }}
                     className="bg-gray-800 border-gray-600 text-white mt-1"

@@ -2,13 +2,23 @@ import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
 import { isAuthenticated } from "./devAuth";
+import { db } from "./db";
+import { eq, and, or, like, desc, sql } from "drizzle-orm";
 import {
   insertBookingSchema,
   insertExpenseSchema,
   insertLeaveApplicationSchema,
   insertCustomerTicketSchema,
   insertLeadInfoSchema,
+  insertNoteSchema,
+  insertInfrastructureIssueSchema,
+  insertTaskSchema,
+  insertInfrastructureIssueCommentSchema,
+  infrastructureIssues,
+  infrastructureIssueComments,
+  tasks,
   type Booking,
+  type Note,
 } from "@shared/schema";
 import session from "express-session";
 import bcrypt from "bcryptjs";
@@ -164,6 +174,112 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.use(session(sessionConfig));
 
+  // Welcome endpoint with request logging
+  app.get('/api/welcome', (req: any, res) => {
+    // Log request metadata
+    console.log(`[${new Date().toISOString()}] ${req.method} ${req.path} - IP: ${req.ip || req.connection.remoteAddress}`);
+
+    // Return welcome message
+    res.json({
+      message: 'Welcome to the Rosae API Service!',
+      timestamp: new Date().toISOString(),
+      method: req.method,
+      path: req.path
+    });
+  });
+
+  // Reschedule routes
+  app.get('/api/reschedules', isAuthenticated, async (req: any, res) => {
+    try {
+      const { startDate, endDate, phone, page = '1', pageSize = '10' } = req.query;
+
+      const filters: any = {};
+      if (startDate) filters.startDate = startDate;
+      if (endDate) filters.endDate = endDate;
+      if (phone) filters.phone = phone;
+
+      const pageNum = parseInt(page as string, 10) || 1;
+      const pageSizeNum = parseInt(pageSize as string, 10) || 10;
+
+      // Get reschedules with filters and pagination
+      const result = await storage.getReschedules(filters, pageNum, pageSizeNum);
+
+      // Enrich with customer information
+      const enrichedReschedules = await Promise.all(
+        result.reschedules.map(async (r: any) => {
+          try {
+            const booking = await storage.getBookingById(r.bookingId || r.booking_id);
+            return {
+              ...r,
+              customer_name: booking?.customerName || booking?.customer_name,
+              customer_phone: booking?.phoneNumber || booking?.phone_number,
+            };
+          } catch (error) {
+            console.error('Error fetching booking for reschedule:', error);
+            return r;
+          }
+        })
+      );
+
+      res.json({
+        reschedules: enrichedReschedules,
+        pagination: result.pagination
+      });
+    } catch (error) {
+      console.error('Error fetching reschedules:', error);
+      res.status(500).json({ message: 'Failed to fetch reschedules' });
+    }
+  });
+
+  app.post('/api/reschedules', isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.user.claims.sub;
+      const { bookingId, newDate, newTimeSlot, reason } = req.body;
+
+      if (!bookingId || !newDate || !newTimeSlot || !reason) {
+        return res.status(400).json({ message: 'bookingId, newDate, newTimeSlot and reason are required' });
+      }
+
+      // Fetch the booking to be rescheduled
+      const booking = await storage.getBookingById(bookingId);
+      if (!booking) {
+        return res.status(404).json({ message: 'Booking not found' });
+      }
+
+      // Create reschedule record
+      const reschedule = await storage.createReschedule({
+        bookingId,
+        oldDate: booking.bookingDate,
+        oldTimeSlot: booking.timeSlot,
+        newDate,
+        newTimeSlot,
+        reason,
+        createdBy: userId,
+        createdAt: new Date().toISOString(),
+      });
+
+      // Update booking with new date and timeSlot
+      await storage.updateBooking(bookingId, {
+        bookingDate: newDate,
+        timeSlot: newTimeSlot
+      });
+
+      // Log activity
+      await storage.logActivity(
+        userId,
+        'UPDATE',
+        'BOOKING',
+        bookingId,
+        `Rescheduled booking from ${booking.bookingDate} ${booking.timeSlot} to ${newDate} ${newTimeSlot} - Reason: ${reason}`
+      );
+
+      res.status(201).json(reschedule);
+    } catch (error) {
+      console.error('Error creating reschedule:', error);
+      res.status(500).json({ message: 'Failed to create reschedule' });
+    }
+  });
+
   // Direct login endpoint for testing
   app.get("/api/direct-login", async (req: any, res) => {
     try {
@@ -181,7 +297,6 @@ export async function registerRoutes(app: Express): Promise<Server> {
       try {
         console.log("Creating user in database:", adminUser);
         // Use direct SQL to insert or replace the admin user
-        const db = require("./db").db;
         await db.execute(
           `
           INSERT OR REPLACE INTO users (id, email, first_name, last_name, profile_image_url, role, created_at, updated_at)
@@ -695,12 +810,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  // Get users with pagination and filters (admin only)
-  app.get("/api/users", isAuthenticated, async (req: any, res) => {
+  // Get users with pagination and filters for management (admin only)
+  app.get("/api/users/manage", isAuthenticated, async (req: any, res) => {
     try {
       const currentUser = req.user;
 
-      
       if (currentUser.claims.email !== "admin@rosae.com" && currentUser.claims.email !== "rosaeleisure@gmail.com") {
         return res
           .status(403)
@@ -943,22 +1057,23 @@ export async function registerRoutes(app: Express): Promise<Server> {
     try {
       const currentUser = req.user;
 
-      // Check if user is admin by role or email
+      // Check if user is admin or employee by role or email
       const userRole = await storage.getUser(currentUser.claims.sub);
       if (
         !userRole ||
         (userRole.role !== "admin" &&
+          userRole.role !== "employee" &&
           currentUser.claims.email !== "admin@rosae.com")
       ) {
         return res
           .status(403)
-          .json({ message: "Only admins can update configuration" });
+          .json({ message: "Only admins and employees can update configuration" });
       }
 
-      const { theatres, timeSlots, expenseCategories, expenseCreators, integrationSettings } = req.body;
+      const { theatres, timeSlots, expenseCategories, expenseCreators, generalSettings, bookingSettings, integrationSettings } = req.body;
       const userId = currentUser.claims.sub;
       const config = await storage.updateConfig(
-        { theatres, timeSlots, expenseCategories, expenseCreators, integrationSettings },
+        { theatres, timeSlots, expenseCategories, expenseCreators, generalSettings, bookingSettings, integrationSettings },
         userId,
       );
       res.json(config);
@@ -1034,9 +1149,32 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.get("/api/bookings/search", isAuthenticated, async (req: any, res) => {
     try {
       const phone = String(req.query.phone || '').trim();
-      if (!phone) return res.json([]);
+      if (!phone) {
+        return res.json([]);
+      }
       const rows = await storage.getBookingsByPhoneNumber(phone);
-      res.json(rows);
+
+      // Fix phone number display issue: if phone number is in customer_name field, move it to phone_number
+      const fixedRows = rows.map(booking => {
+        const customerName = booking.customerName || booking.customer_name || '';
+        const phoneNumber = booking.phoneNumber || booking.phone_number || '';
+
+        // Check if customer name looks like a phone number (10 digits)
+        const phoneRegex = /^\d{10}$/;
+        if (phoneRegex.test(customerName) && !phoneNumber) {
+          return {
+            ...booking,
+            customerName: booking.customer_name || 'Walk-in', // Set to default name
+            customer_name: 'Walk-in',
+            phoneNumber: customerName,
+            phone_number: customerName
+          };
+        }
+
+        return booking;
+      });
+
+      res.json(fixedRows);
     } catch (error) {
       console.error('Error searching bookings by phone:', error);
       res.status(500).json({ message: 'Failed to search bookings' });
@@ -1048,14 +1186,14 @@ export async function registerRoutes(app: Express): Promise<Server> {
     try {
       const requesterId = req.user.claims.sub;
       const { id } = req.params as any;
-      const { amount, reason } = req.body || {};
+      const { amount, reason, raisedBy } = req.body || {};
       if (typeof amount !== 'number' || amount < 0.01 || !reason) {
         return res.status(400).json({ message: 'amount (number) and reason are required' });
       }
       const booking = await storage.getBookingById(id);
       if (!booking) return res.status(404).json({ message: 'Booking not found' });
 
-      const created = await storage.createRefundRequest({ bookingId: id, amount, reason, requestedBy: requesterId });
+      const created = await storage.createRefundRequest({ bookingId: id, amount, reason, requestedBy: requesterId, raisedBy });
 
       // Notify admins
       try {
@@ -2330,6 +2468,34 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // DELETE endpoint for leave types
+  app.delete("/api/leave-types/:code", isAuthenticated, async (req: any, res) => {
+    try {
+      const currentUser = req.user;
+      if (currentUser.claims.email !== 'admin@rosae.com') {
+        return res.status(403).json({ message: 'Only admins can delete leave types' });
+      }
+
+      const { code } = req.params;
+
+      // Check if leave type exists and get its ID
+      const leaveTypes = await storage.getLeaveTypes();
+      const leaveType = leaveTypes.find((lt: any) => lt.code === code);
+
+      if (!leaveType) {
+        return res.status(404).json({ message: 'Leave type not found' });
+      }
+
+      // Delete the leave type
+      await storage.deleteLeaveType(leaveType.id);
+
+      res.json({ message: 'Leave type deleted successfully' });
+    } catch (error) {
+      console.error("Error deleting leave type:", error);
+      res.status(500).json({ message: "Failed to delete leave type" });
+    }
+  });
+
   // Leave balances
   app.get("/api/leave-balances", isAuthenticated, async (req: any, res) => {
     try {
@@ -2772,6 +2938,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       res.status(500).json({ message: "Failed to export expenses" });
     }
   });
+
 
   // Calendar webhook endpoints disabled for production deployment
 
@@ -3220,6 +3387,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
           req.body.customerName !== undefined
             ? req.body.customerName
             : undefined,
+        customerRating:
+          req.body.customerRating !== undefined
+            ? Number(req.body.customerRating)
+            : undefined,
       };
 
       // Remove undefined fields
@@ -3314,56 +3485,382 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  // Admin routes
-  app.get("/api/admin/users", isAuthenticated, async (req: any, res) => {
+  // Infrastructure Issues routes
+  app.get('/api/infrastructure-issues', isAuthenticated, async (req: any, res) => {
     try {
-      const currentUser = await storage.getUser(req.user.claims.sub);
-      if (currentUser?.role !== "admin") {
-        return res.status(403).json({ message: "Admin access required" });
-      }
+      const { page = '1', pageSize = '10', status, assignedEmployee, search } = req.query as any;
+      const pageNum = Math.max(1, parseInt(String(page), 10) || 1);
+      const sizeNum = Math.max(1, parseInt(String(pageSize), 10) || 10);
+      const offset = (pageNum - 1) * sizeNum;
 
-      const users = await storage.getAllUsers();
-      res.json(users);
+      const filters: any[] = [];
+      if (status) filters.push(eq(infrastructureIssues.status as any, String(status) as any));
+      if (assignedEmployee) filters.push(eq(infrastructureIssues.assignedEmployee, String(assignedEmployee)));
+      if (search) {
+        const q = `%${String(search)}%`;
+        filters.push(
+          or(
+            like(infrastructureIssues.title, q),
+            like(infrastructureIssues.description, q),
+            like(infrastructureIssues.customerDetails, q)
+          ) as any
+        );
+      }
+      const whereClause = filters.length ? and(...filters) : undefined;
+
+      const issues = await (db as any).query.infrastructureIssues.findMany({
+        where: whereClause,
+        orderBy: [desc(infrastructureIssues.createdAt as any)],
+        limit: sizeNum,
+        offset,
+      });
+
+      const cnt = await db.select({ count: sql`COUNT(*)` }).from(infrastructureIssues).where(whereClause as any);
+      const total = Number((cnt?.[0] as any)?.count || 0);
+      return res.json({
+        issues,
+        pagination: { total, page: pageNum, pageSize: sizeNum, totalPages: Math.ceil(total / sizeNum) },
+      });
     } catch (error) {
-      console.error("Error fetching users:", error);
-      res.status(500).json({ message: "Failed to fetch users" });
+      console.error('Error fetching infrastructure issues:', error);
+      return res.status(500).json({ message: 'Failed to fetch infrastructure issues' });
     }
   });
 
-  app.patch(
-    "/api/admin/users/:id/role",
-    isAuthenticated,
-    async (req: any, res) => {
-      try {
-        const currentUser = await storage.getUser(req.user.claims.sub);
-        if (currentUser?.role !== "admin") {
-          return res.status(403).json({ message: "Admin access required" });
+  app.post('/api/infrastructure-issues', isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.user?.claims?.sub;
+      const body = req.body || {};
+
+      const payload: any = {
+        title: String(body.title || ''),
+        description: body.description ? String(body.description) : null,
+        customerDetails: body.customerDetails ? String(body.customerDetails) : null,
+        assignedEmployee: body.assignedEmployee ? String(body.assignedEmployee) : null,
+        expectedCompletionDate: body.expectedCompletionDate ? String(body.expectedCompletionDate) : null,
+        status: body.status ? String(body.status) : 'In-progress',
+        rootCause: body.rootCause ? String(body.rootCause) : null,
+        resolutionSteps: body.resolutionSteps ? String(body.resolutionSteps) : null,
+        createdBy: userId,
+      };
+
+      if (!payload.title) return res.status(400).json({ message: 'Title is required' });
+
+      const saved = (await db.insert(infrastructureIssues).values(payload).returning())[0];
+      return res.status(201).json(saved);
+    } catch (error) {
+      console.error('Error creating infrastructure issue:', error);
+      return res.status(500).json({ message: 'Failed to create infrastructure issue' });
+    }
+  });
+
+  app.patch('/api/infrastructure-issues/:id', isAuthenticated, async (req: any, res) => {
+    try {
+      const { id } = req.params as any;
+      const body = req.body || {};
+
+      const update: any = {};
+      const setIf = (k: string, v: any) => { if (typeof v !== 'undefined') update[k] = v === '' ? null : v; };
+      setIf('title', body.title && String(body.title));
+      setIf('description', typeof body.description !== 'undefined' ? String(body.description) : undefined);
+      setIf('customerDetails', typeof body.customerDetails !== 'undefined' ? String(body.customerDetails) : undefined);
+      setIf('assignedEmployee', typeof body.assignedEmployee !== 'undefined' ? String(body.assignedEmployee) : undefined);
+      setIf('expectedCompletionDate', typeof body.expectedCompletionDate !== 'undefined' ? String(body.expectedCompletionDate) : undefined);
+      setIf('status', typeof body.status !== 'undefined' ? String(body.status) : undefined);
+      setIf('rootCause', typeof body.rootCause !== 'undefined' ? String(body.rootCause) : undefined);
+      setIf('resolutionSteps', typeof body.resolutionSteps !== 'undefined' ? String(body.resolutionSteps) : undefined);
+      update.updatedAt = sql`(CURRENT_TIMESTAMP)`;
+
+      if (update.status === 'Completed') {
+        const rc = update.rootCause ?? body.rootCause;
+        const rs = update.resolutionSteps ?? body.resolutionSteps;
+        if (!rc || !rs) {
+          return res.status(400).json({ message: 'Root cause and resolution steps are required when marking as Completed' });
         }
-
-        const { id } = req.params;
-        const { role } = req.body;
-
-        if (!["admin", "employee"].includes(role)) {
-          return res.status(400).json({ message: "Invalid role" });
-        }
-
-        const updatedUser = await storage.updateUserRole(id, role);
-        await storage.logActivity(
-          req.user.claims.sub,
-          "UPDATE",
-          "USER_ROLE",
-          id,
-          `Updated user role to ${role}`,
-        );
-
-        res.json(updatedUser);
-      } catch (error) {
-        console.error("Error updating user role:", error);
-        res.status(500).json({ message: "Failed to update user role" });
       }
-    },
-  );
 
-  const httpServer = createServer(app);
-  return httpServer;
+      const updated = (await db.update(infrastructureIssues).set(update).where(eq(infrastructureIssues.id, id)).returning())[0];
+      if (!updated) return res.status(404).json({ message: 'Issue not found' });
+      return res.json(updated);
+    } catch (error) {
+      console.error('Error updating infrastructure issue:', error);
+      return res.status(500).json({ message: 'Failed to update infrastructure issue' });
+    }
+  });
+
+  app.delete('/api/infrastructure-issues/:id', isAuthenticated, async (req: any, res) => {
+    try {
+      const { id } = req.params as any;
+      await db.delete(infrastructureIssues).where(eq(infrastructureIssues.id, id));
+      return res.json({ ok: true });
+    } catch (error) {
+      console.error('Error deleting infrastructure issue:', error);
+      return res.status(500).json({ message: 'Failed to delete infrastructure issue' });
+    }
+  });
+
+  // Comments for infrastructure issues
+  app.get('/api/infrastructure-issues/:id/comments', isAuthenticated, async (req: any, res) => {
+    try {
+      const { id } = req.params as any;
+      const rows = await (db as any).query.infrastructureIssueComments.findMany({
+        where: eq(infrastructureIssueComments.issueId, id),
+        orderBy: [desc(infrastructureIssueComments.createdAt as any)],
+      });
+      return res.json(rows);
+    } catch (error) {
+      console.error('Error fetching issue comments:', error);
+      return res.status(500).json({ message: 'Failed to fetch comments' });
+    }
+  });
+
+  app.post('/api/infrastructure-issues/:id/comments', isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.user?.claims?.sub;
+      const { id } = req.params as any;
+      const { comment } = req.body || {};
+      if (!comment || !String(comment).trim()) return res.status(400).json({ message: 'Comment is required' });
+      const row = (await db.insert(infrastructureIssueComments).values({ issueId: id, comment: String(comment).trim(), createdBy: userId }).returning())[0];
+      return res.status(201).json(row);
+    } catch (error) {
+      console.error('Error creating comment:', error);
+      return res.status(500).json({ message: 'Failed to add comment' });
+    }
+  });
+
+  app.delete('/api/infrastructure-issues/comments/:commentId', isAuthenticated, async (req: any, res) => {
+    try {
+      const { commentId } = req.params as any;
+      await db.delete(infrastructureIssueComments).where(eq(infrastructureIssueComments.id, commentId));
+      return res.json({ ok: true });
+    } catch (error) {
+      console.error('Error deleting comment:', error);
+      return res.status(500).json({ message: 'Failed to delete comment' });
+    }
+  });
+
+  // Tasks routes
+  app.get('/api/tasks', isAuthenticated, async (req: any, res) => {
+    try {
+      const { status, assignedUsers, search } = req.query as any;
+
+      // For now, fetch all tasks and filter in memory since JSON queries are complex in SQLite
+      let taskList = await (db as any).query.tasks.findMany({
+        orderBy: [desc(tasks.createdAt as any)],
+      });
+
+      // Apply filters in memory
+      if (status) {
+        taskList = taskList.filter((task: any) => task.status === status);
+      }
+
+      if (assignedUsers) {
+        taskList = taskList.filter((task: any) => {
+          if (!task.assignedUsers) return false;
+          try {
+            const assigned = JSON.parse(task.assignedUsers);
+            return Array.isArray(assigned) && assigned.includes(assignedUsers);
+          } catch {
+            return false;
+          }
+        });
+      }
+
+      if (search) {
+        const q = String(search).toLowerCase();
+        taskList = taskList.filter((task: any) => {
+          return (task.title && task.title.toLowerCase().includes(q)) ||
+                 (task.description && task.description.toLowerCase().includes(q));
+        });
+      }
+
+      return res.json({ tasks: taskList });
+    } catch (error) {
+      console.error('Error fetching tasks:', error);
+      return res.status(500).json({ message: 'Failed to fetch tasks' });
+    }
+  });
+
+  app.post('/api/tasks', isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.user?.claims?.sub;
+      const body = req.body || {};
+
+      // Handle assignedUsers properly - convert single user ID to JSON array
+      let assignedUsers = null;
+      if (body.assignedUsers) {
+        if (Array.isArray(body.assignedUsers)) {
+          assignedUsers = JSON.stringify(body.assignedUsers);
+        } else if (typeof body.assignedUsers === 'string' && body.assignedUsers.trim()) {
+          // Single user ID - convert to JSON array
+          assignedUsers = JSON.stringify([body.assignedUsers.trim()]);
+        }
+      }
+
+      const payload: any = {
+        title: String(body.title || ''),
+        description: body.description ? String(body.description) : null,
+        assignedUsers: assignedUsers,
+        status: body.status ? String(body.status) : 'pending',
+        notes: body.notes ? String(body.notes) : null,
+        date: String(body.date || ''),
+        createdBy: userId,
+      };
+
+      if (!payload.title) return res.status(400).json({ message: 'Title is required' });
+      if (!payload.date) return res.status(400).json({ message: 'Date is required' });
+
+      const saved = (await db.insert(tasks).values(payload).returning())[0];
+      return res.status(201).json(saved);
+    } catch (error) {
+      console.error('Error creating task:', error);
+      return res.status(500).json({ message: 'Failed to create task' });
+    }
+  });
+
+  app.patch('/api/tasks/:id', isAuthenticated, async (req: any, res) => {
+    try {
+      const { id } = req.params as any;
+      const body = req.body || {};
+
+      const update: any = {};
+      const setIf = (k: string, v: any) => { if (typeof v !== 'undefined') update[k] = v === '' ? null : v; };
+
+      // Handle assignedUsers properly - convert single user ID to JSON array
+      if (typeof body.assignedUsers !== 'undefined') {
+        if (Array.isArray(body.assignedUsers)) {
+          update.assignedUsers = JSON.stringify(body.assignedUsers);
+        } else if (typeof body.assignedUsers === 'string' && body.assignedUsers.trim()) {
+          // Single user ID - convert to JSON array
+          update.assignedUsers = JSON.stringify([body.assignedUsers.trim()]);
+        } else {
+          update.assignedUsers = null;
+        }
+      }
+
+      setIf('title', body.title && String(body.title));
+      setIf('description', typeof body.description !== 'undefined' ? String(body.description) : undefined);
+      setIf('status', typeof body.status !== 'undefined' ? String(body.status) : undefined);
+      setIf('notes', typeof body.notes !== 'undefined' ? String(body.notes) : undefined);
+      setIf('date', typeof body.date !== 'undefined' ? String(body.date) : undefined);
+      update.updatedAt = sql`(CURRENT_TIMESTAMP)`;
+
+      const updated = (await db.update(tasks).set(update).where(eq(tasks.id, id)).returning())[0];
+      if (!updated) return res.status(404).json({ message: 'Task not found' });
+      return res.json(updated);
+    } catch (error) {
+      console.error('Error updating task:', error);
+      return res.status(500).json({ message: 'Failed to update task' });
+    }
+  });
+
+  app.delete('/api/tasks/:id', isAuthenticated, async (req: any, res) => {
+    try {
+      const { id } = req.params as any;
+      await db.delete(tasks).where(eq(tasks.id, id));
+      return res.json({ ok: true });
+    } catch (error) {
+      console.error('Error deleting task:', error);
+      return res.status(500).json({ message: 'Failed to delete task' });
+    }
+  });
+
+  // Notes routes
+  app.get('/api/notes', isAuthenticated, async (req: any, res) => {
+    try {
+      const { page = '1', pageSize = '10', status, assignedEmployee, search, createdBy } = req.query as any;
+      const pageNum = Math.max(1, parseInt(String(page), 10) || 1);
+      const sizeNum = Math.max(1, parseInt(String(pageSize), 10) || 10);
+
+      const filters: any = {};
+      if (status) filters.status = status;
+      if (assignedEmployee) filters.assignedEmployee = assignedEmployee;
+      if (search) filters.search = search;
+      if (createdBy) filters.createdBy = createdBy;
+
+      const result = await storage.getNotes(pageNum, sizeNum, filters);
+      res.json(result);
+    } catch (error) {
+      console.error('Error fetching notes:', error);
+      res.status(500).json({ message: 'Failed to fetch notes' });
+    }
+  });
+
+  app.post('/api/notes', isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.user.claims.sub;
+      const noteData = insertNoteSchema.parse(req.body);
+      const note = await storage.createNote({ ...noteData, createdBy: userId });
+      res.status(201).json(note);
+    } catch (error) {
+      console.error('Error creating note:', error);
+      res.status(500).json({ message: 'Failed to create note' });
+    }
+  });
+
+  app.patch('/api/notes/:id', isAuthenticated, async (req: any, res) => {
+    try {
+      const { id } = req.params as any;
+      const updateData = req.body || {};
+      const updated = await storage.updateNote(id, updateData);
+      if (!updated) return res.status(404).json({ message: 'Note not found' });
+      res.json(updated);
+    } catch (error) {
+      console.error('Error updating note:', error);
+      res.status(500).json({ message: 'Failed to update note' });
+    }
+  });
+
+  app.delete('/api/notes/:id', isAuthenticated, async (req: any, res) => {
+    try {
+      const { id } = req.params as any;
+      const deleted = await storage.deleteNote(id);
+      if (!deleted) return res.status(404).json({ message: 'Note not found' });
+      res.json({ success: true });
+    } catch (error) {
+      console.error('Error deleting note:', error);
+      res.status(500).json({ message: 'Failed to delete note' });
+    }
+  });
+
+  // Get all users for employee dropdown
+  app.get("/api/users/dropdown", isAuthenticated, async (req: any, res) => {
+    try {
+      const all = await storage.getAllUsers();
+      const activeOnly = (all || []).filter((u: any) => u.active !== false);
+      const users = activeOnly.map((u: any) => ({
+        id: u.id,
+        email: u.email,
+        first_name: u.firstName,
+        last_name: u.lastName,
+        role: u.role,
+      }));
+      return res.json({ users });
+    } catch (error) {
+      console.error("Error fetching users for dropdown:", error);
+      return res.status(500).json({ message: "Failed to fetch users" });
+    }
+  });
+
+  // Backward-compat: simple users list for selects
+  app.get("/api/users", isAuthenticated, async (req: any, res) => {
+    try {
+      const all = await storage.getAllUsers();
+      const activeOnly = (all || []).filter((u: any) => u.active !== false);
+      const users = activeOnly.map((u: any) => ({
+        id: u.id,
+        email: u.email,
+        first_name: u.firstName,
+        last_name: u.lastName,
+        role: u.role,
+      }));
+      return res.json({ users });
+    } catch (error) {
+      console.error("Error fetching users:", error);
+      return res.status(500).json({ message: "Failed to fetch users" });
+    }
+  });
+
+  const server = createServer(app);
+  return server;
 }

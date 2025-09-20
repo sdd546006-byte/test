@@ -447,13 +447,31 @@ export const refundRequests = sqliteTable("refund_requests", {
   createdAt: text("created_at").default(sql`(CURRENT_TIMESTAMP)`),
   updatedAt: text("updated_at").default(sql`(CURRENT_TIMESTAMP)`),
 });
+// Reschedules (for booking reschedule tracking)
+export const reschedules = sqliteTable("reschedules", {
+  id: text("id").primaryKey().default(
+    sql`(hex(randomblob(4)) || '-' || hex(randomblob(2)) || '-4' ||
+          substr(hex(randomblob(2)),2) || '-' ||
+          substr('89ab',abs(random()) % 4 + 1, 1) ||
+          substr(hex(randomblob(2)),2) || '-' || hex(randomblob(6)) )`
+  ),
+  bookingId: text("booking_id").references(() => bookings.id).notNull(),
+  oldDate: text("old_date").notNull(),
+  oldTimeSlot: text("old_time_slot").notNull(),
+  newDate: text("new_date").notNull(),
+  newTimeSlot: text("new_time_slot").notNull(),
+  reason: text("reason").notNull(),
+  createdBy: text("created_by").references(() => users.id),
+  createdAt: text("created_at").default(sql`(CURRENT_TIMESTAMP)`),
+});
 
 // Google Tokens (for OAuth integration)
 export const googleTokens = sqliteTable("google_tokens", {
   id: text("id").primaryKey().default(
     sql`(hex(randomblob(4)) || '-' || hex(randomblob(2)) || '-4' ||
-         substr(hex(randomblob(2)),2) || '-' ||
-         substr('89ab',abs(random()) % 4 + 1, 1) || substr(hex(randomblob(2)),2) || '-' || hex(randomblob(6)) )`
+          substr(hex(randomblob(2)),2) || '-' ||
+          substr('89ab',abs(random()) % 4 + 1, 1) ||
+          substr(hex(randomblob(2)),2) || '-' || hex(randomblob(6)) )`
   ),
   access_token: text("access_token"),
   refresh_token: text("refresh_token"),
@@ -462,6 +480,79 @@ export const googleTokens = sqliteTable("google_tokens", {
   scope: text("scope"),
   createdAt: text("created_at").default(sql`(CURRENT_TIMESTAMP)`),
   updatedAt: text("updated_at").default(sql`(CURRENT_TIMESTAMP)`),
+});
+
+// Notes (for booking-related notes with pagination)
+export const notes = sqliteTable("notes", {
+  id: text("id").primaryKey().default(
+    sql`(hex(randomblob(4)) || '-' || hex(randomblob(2)) || '-4' ||
+          substr(hex(randomblob(2)),2) || '-' ||
+          substr('89ab',abs(random()) % 4 + 1, 1) ||
+          substr(hex(randomblob(2)),2) || '-' || hex(randomblob(6)) )`
+  ),
+  title: text("title").notNull(),
+  description: text("description"),
+  reminderDate: text("reminder_date"),
+  status: text("status").default('pending'), // pending | complete
+  createdBy: text("created_by").references(() => users.id).notNull(),
+  assignedEmployees: text("assigned_employees"), // JSON array of user IDs
+  bookingId: text("booking_id").references(() => bookings.id),
+  createdAt: text("created_at").default(sql`(CURRENT_TIMESTAMP)`),
+  updatedAt: text("updated_at").default(sql`(CURRENT_TIMESTAMP)`),
+});
+
+// Infrastructure Issues (for tracking customer-reported issues)
+export const infrastructureIssues = sqliteTable("infrastructure_issues", {
+  id: text("id").primaryKey().default(
+    sql`(hex(randomblob(4)) || '-' || hex(randomblob(2)) || '-4' ||
+          substr(hex(randomblob(2)),2) || '-' ||
+          substr('89ab',abs(random()) % 4 + 1, 1) ||
+          substr(hex(randomblob(2)),2) || '-' || hex(randomblob(6)) )`
+  ),
+  title: text("title").notNull(),
+  description: text("description"),
+  customerDetails: text("customer_details"),
+  assignedEmployee: text("assigned_employee").references(() => users.id),
+  expectedCompletionDate: text("expected_completion_date"),
+  status: text("status").default('In-progress'), // In-progress | Started | Completed
+  rootCause: text("root_cause"),
+  resolutionSteps: text("resolution_steps"),
+  createdBy: text("created_by").references(() => users.id).notNull(),
+  createdAt: text("created_at").default(sql`(CURRENT_TIMESTAMP)`),
+  updatedAt: text("updated_at").default(sql`(CURRENT_TIMESTAMP)`),
+});
+
+// Tasks (for calendar-based task management)
+export const tasks = sqliteTable("tasks", {
+  id: text("id").primaryKey().default(
+    sql`(hex(randomblob(4)) || '-' || hex(randomblob(2)) || '-4' ||
+          substr(hex(randomblob(2)),2) || '-' ||
+          substr('89ab',abs(random()) % 4 + 1, 1) ||
+          substr(hex(randomblob(2)),2) || '-' || hex(randomblob(6)) )`
+  ),
+  title: text("title").notNull(),
+  description: text("description"),
+  assignedUsers: text("assigned_users"), // JSON array of user IDs
+  status: text("status").default('pending'), // pending | in-progress | completed
+  notes: text("notes"),
+  date: text("date").notNull(), // YYYY-MM-DD
+  createdBy: text("created_by").references(() => users.id).notNull(),
+  createdAt: text("created_at").default(sql`(CURRENT_TIMESTAMP)`),
+  updatedAt: text("updated_at").default(sql`(CURRENT_TIMESTAMP)`),
+});
+
+// Infrastructure Issue Comments
+export const infrastructureIssueComments = sqliteTable("infrastructure_issue_comments", {
+  id: text("id").primaryKey().default(
+    sql`(hex(randomblob(4)) || '-' || hex(randomblob(2)) || '-4' ||
+          substr(hex(randomblob(2)),2) || '-' ||
+          substr('89ab',abs(random()) % 4 + 1, 1) ||
+          substr(hex(randomblob(2)),2) || '-' || hex(randomblob(6)) )`
+  ),
+  issueId: text("issue_id").references(() => infrastructureIssues.id).notNull(),
+  comment: text("comment").notNull(),
+  createdBy: text("created_by").references(() => users.id).notNull(),
+  createdAt: text("created_at").default(sql`(CURRENT_TIMESTAMP)`),
 });
 
 /* ---------------- SCHEMAS ---------------- */
@@ -617,6 +708,58 @@ export const insertRevenueGoalSchema = createInsertSchema(revenueGoals).omit({
   goalAmount: z.coerce.number().min(1, "Goal amount must be greater than 0"),
 });
 
+export const insertNoteSchema = createInsertSchema(notes).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+  createdBy: true, // Set server-side from authenticated user
+}).extend({
+  title: z.string().min(1, "Title is required"),
+  description: z.string().optional(),
+  reminderDate: z.string().optional(),
+  status: z.enum(['pending', 'complete']).default('pending'),
+  assignedEmployees: z.string().optional(), // JSON string
+});
+
+export const insertInfrastructureIssueSchema = createInsertSchema(infrastructureIssues).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+  createdBy: true, // Set server-side from authenticated user
+}).extend({
+  title: z.string().min(1, "Title is required"),
+  description: z.string().optional(),
+  customerDetails: z.string().optional(),
+  assignedEmployee: z.string().optional(),
+  expectedCompletionDate: z.string().optional(),
+  status: z.enum(['In-progress', 'Started', 'Completed']).default('In-progress'),
+  rootCause: z.string().optional(),
+  resolutionSteps: z.string().optional(),
+});
+
+export const insertTaskSchema = createInsertSchema(tasks).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+  createdBy: true, // Set server-side from authenticated user
+}).extend({
+  title: z.string().min(1, "Title is required"),
+  description: z.string().optional(),
+  assignedUsers: z.string().optional(), // JSON string
+  status: z.enum(['pending', 'in-progress', 'completed']).default('pending'),
+  notes: z.string().optional(),
+  date: z.string().min(1, "Date is required"), // YYYY-MM-DD
+});
+
+export const insertInfrastructureIssueCommentSchema = createInsertSchema(infrastructureIssueComments).omit({
+  id: true,
+  createdAt: true,
+  createdBy: true, // Set server-side from authenticated user
+}).extend({
+  issueId: z.string().min(1, "Issue ID is required"),
+  comment: z.string().min(1, "Comment is required"),
+});
+
 /* ---------------- TYPES ---------------- */
 export type UpsertUser = z.infer<typeof upsertUserSchema>;
 export type User = typeof users.$inferSelect;
@@ -647,3 +790,11 @@ export type CustomerTicket = typeof customerTickets.$inferSelect;
 export type InsertRevenueGoal = z.infer<typeof insertRevenueGoalSchema>;
 export type RevenueGoal = typeof revenueGoals.$inferSelect;
 export type RefundRequest = typeof refundRequests.$inferSelect;
+export type InsertNote = z.infer<typeof insertNoteSchema>;
+export type Note = typeof notes.$inferSelect;
+export type InsertInfrastructureIssue = z.infer<typeof insertInfrastructureIssueSchema>;
+export type InfrastructureIssue = typeof infrastructureIssues.$inferSelect;
+export type InsertTask = z.infer<typeof insertTaskSchema>;
+export type Task = typeof tasks.$inferSelect;
+export type InsertInfrastructureIssueComment = z.infer<typeof insertInfrastructureIssueCommentSchema>;
+export type InfrastructureIssueComment = typeof infrastructureIssueComments.$inferSelect;

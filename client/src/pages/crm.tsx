@@ -70,7 +70,6 @@ export default function CRM() {
   const [followUpDate, setFollowUpDate] = useState("");
   const [followUpNote, setFollowUpNote] = useState("");
   const [followUpPriority, setFollowUpPriority] = useState("medium");
-  const [customerRating, setCustomerRating] = useState(5);
   const [loyaltyPoints, setLoyaltyPoints] = useState(0);
   
   // Load time slots from config for slot selector
@@ -190,7 +189,8 @@ export default function CRM() {
           reasonNotVisited: booking.reasonNotVisited || "",
           customerName: booking.customerName || ""
         });
-        
+
+
         // Calculate loyalty points
         setLoyaltyPoints(stats.totalBookings * 10 + Math.floor(stats.totalSpent / 100));
         
@@ -272,7 +272,7 @@ export default function CRM() {
       });
       queryClient.invalidateQueries({ queryKey: ["/api/bookings"] });
       setIsEditing(false);
-      
+
       try {
         const response = await fetch(`/api/bookings/${selectedBooking.id}`);
         if (response.ok) {
@@ -305,58 +305,23 @@ export default function CRM() {
     }
   });
 
+
   const handleSave = () => {
-    // Validate amounts (only if user can view financials)
-    if (canViewFinancials) {
-      const totalAmount = parseFloat(editForm.totalAmount);
-      const cashAmount = parseFloat(editForm.cashAmount);
-      const upiAmount = parseFloat(editForm.upiAmount);
-      const snacksAmount = parseFloat(editForm.snacksAmount) || 0;
-      const snacksCash = parseFloat(editForm.snacksCash) || 0;
-      const snacksUpi = parseFloat(editForm.snacksUpi) || 0;
+    // Basic validation for numeric inputs
+    const totalAmount = parseFloat(editForm.totalAmount);
+    const cashAmount = parseFloat(editForm.cashAmount);
+    const upiAmount = parseFloat(editForm.upiAmount);
+    const snacksAmount = parseFloat(editForm.snacksAmount) || 0;
+    const snacksCash = parseFloat(editForm.snacksCash) || 0;
+    const snacksUpi = parseFloat(editForm.snacksUpi) || 0;
 
-      if (isNaN(totalAmount) || isNaN(cashAmount) || isNaN(upiAmount)) {
-        toast({
-          title: "Invalid Amount",
-          description: "Please enter valid numeric amounts",
-          variant: "destructive"
-        });
-        return;
-      }
-
-      if (Math.abs((cashAmount + upiAmount) - totalAmount) > 0.01) {
-        toast({
-          title: "Amount Mismatch",
-          description: "Cash + UPI must equal total amount",
-          variant: "destructive"
-        });
-        return;
-      }
-
-      if (snacksAmount > 0 && Math.abs((snacksCash + snacksUpi) - snacksAmount) > 0.01) {
-        toast({
-          title: "Snacks Amount Mismatch",
-          description: "Snacks Cash + UPI must equal snacks total",
-          variant: "destructive"
-        });
-        return;
-      }
-    }
-
-    // Validate snacks amounts for employees
-    if (canEditSnacks && !canViewFinancials) {
-      const snacksAmount = parseFloat(editForm.snacksAmount) || 0;
-      const snacksCash = parseFloat(editForm.snacksCash) || 0;
-      const snacksUpi = parseFloat(editForm.snacksUpi) || 0;
-
-      if (snacksAmount > 0 && Math.abs((snacksCash + snacksUpi) - snacksAmount) > 0.01) {
-        toast({
-          title: "Snacks Amount Mismatch",
-          description: "Snacks Cash + UPI must equal snacks total",
-          variant: "destructive"
-        });
-        return;
-      }
+    if (isNaN(totalAmount) || isNaN(cashAmount) || isNaN(upiAmount)) {
+      toast({
+        title: "Invalid Amount",
+        description: "Please enter valid numeric amounts",
+        variant: "destructive"
+      });
+      return;
     }
 
     // Prepare update data based on role permissions
@@ -528,6 +493,7 @@ export default function CRM() {
       description: "Customer data has been exported successfully",
     });
   };
+
 
   // Quick search from history
   const quickSearch = (phone: string) => {
@@ -1092,10 +1058,10 @@ export default function CRM() {
                               <div className="text-right">
                                 <p className="text-white font-medium">{formatCurrency(booking.totalAmount)}</p>
                                 <div className="flex items-center gap-2">
-                                  <Badge className={booking.visited 
+                                  <Badge className={booking.visited
                                     ? 'bg-green-600/20 text-green-400 border-green-600/30'
                                     : 'bg-yellow-600/20 text-yellow-400 border-yellow-600/30'
-                                  } size="sm">
+                                  }>
                                     {booking.visited ? 'Visited' : 'No Show'}
                                   </Badge>
                                   <span className="text-gray-400 text-sm">{booking.guests} guests</span>
@@ -1331,29 +1297,6 @@ export default function CRM() {
                       </CardContent>
                     </Card>
 
-                    {/* Customer Rating */}
-                    <Card className="bg-gray-800 border-gray-600">
-                      <CardContent className="p-4 space-y-4">
-                        <h4 className="text-white font-medium">Customer Rating</h4>
-                        <div className="flex items-center gap-2">
-                          {[1, 2, 3, 4, 5].map((star) => (
-                            <Button
-                              key={star}
-                              variant="ghost"
-                              size="sm"
-                              onClick={() => setCustomerRating(star)}
-                              className="p-1"
-                            >
-                              <Star 
-                                className={`w-6 h-6 ${star <= customerRating ? 'text-yellow-400 fill-current' : 'text-gray-400'}`}
-                              />
-                            </Button>
-                          ))}
-                          <span className="text-white ml-2">{customerRating}/5</span>
-                        </div>
-                        <p className="text-gray-400 text-sm">Rate this customer based on their interaction and booking history</p>
-                      </CardContent>
-                    </Card>
                   </TabsContent>
                 </Tabs>
               </CardContent>

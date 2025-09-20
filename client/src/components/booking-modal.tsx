@@ -53,7 +53,7 @@ export function BookingModal({ isOpen, onClose, onSuccess }: BookingModalProps) 
 
   const form = useForm({
     resolver: zodResolver(insertBookingSchema.extend({
-      totalAmount: insertBookingSchema.shape.totalAmount.refine(val => Number(val) > 0, "Total amount must be greater than 0"),
+      totalAmount: insertBookingSchema.shape.totalAmount.refine(val => Number(val) >= 0, "Total amount cannot be negative"),
       cashAmount: insertBookingSchema.shape.cashAmount.refine(val => Number(val) >= 0, "Cash amount cannot be negative"),
       upiAmount: insertBookingSchema.shape.upiAmount.refine(val => Number(val) >= 0, "UPI amount cannot be negative"),
     })),
@@ -124,8 +124,8 @@ export function BookingModal({ isOpen, onClose, onSuccess }: BookingModalProps) 
     const cashAmount = Number(values.cashAmount) || 0;
     const upiAmount = Number(values.upiAmount) || 0;
 
-    // Validate main payment amounts
-    if (Math.abs((cashAmount + upiAmount) - totalAmount) > 0.01) {
+    // Only validate payment amounts if total is greater than 0
+    if (totalAmount > 0 && Math.abs((cashAmount + upiAmount) - totalAmount) > 0.01) {
       errors.push("Cash + UPI must equal total amount");
     }
 

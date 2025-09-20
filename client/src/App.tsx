@@ -27,6 +27,10 @@ import CustomerTicketsPage from "@/pages/customer-tickets";
 import AdminLeavePage from "@/pages/admin-leave";
 import NotificationsPage from "@/pages/notifications";
 import LeadInfoPage from "@/pages/lead-info";
+import ReschedulePage from "@/pages/reschedule";
+import NotesPage from "@/pages/notes";
+import InfrastructurePage from "@/pages/infrastructure";
+import TasksPage from "@/pages/tasks";
 // Public pages
 import QuickSigninPage from "@/pages/quick-signin";
 import MyBookingsPage from "@/pages/my-bookings";
@@ -81,6 +85,10 @@ function Router() {
       <Route path="/customer-tickets" component={CustomerTicketsPage} />
       <Route path="/notifications" component={NotificationsPage} />
       <Route path="/lead-info" component={LeadInfoPage} />
+      <Route path="/reschedule" component={ReschedulePage} />
+      <Route path="/notes" component={NotesPage} />
+      <Route path="/infrastructure" component={InfrastructurePage} />
+      <Route path="/tasks" component={TasksPage} />
       <Route path="/login-tracker" component={LoginTrackerPage} />
       <Route component={NotFound} />
     </Switch>

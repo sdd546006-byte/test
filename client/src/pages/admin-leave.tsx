@@ -33,6 +33,24 @@ export default function AdminLeavePage() {
     },
   });
 
+  const deleteType = useMutation({
+    mutationFn: async (code: string) => {
+      await apiRequest("DELETE", `/api/leave-types/${code}`);
+    },
+    onSuccess: () => {
+      toast({ title: "Deleted", description: "Leave type deleted" });
+      queryClient.invalidateQueries({ queryKey: ["/api/leave-types"] });
+    },
+    onError: (error: any) => {
+      if (isUnauthorizedError(error)) {
+        toast({ title: "Unauthorized", description: "Please login again", variant: "destructive" });
+        setTimeout(() => (window.location.href = "/api/login"), 500);
+        return;
+      }
+      toast({ title: "Error", description: error.message || "Failed to delete", variant: "destructive" });
+    },
+  });
+
   const setBalance = useMutation({
     mutationFn: async (payload: { userId: string; leaveTypeCode: string; year: number; allocated: number }) => {
       await apiRequest("POST", "/api/admin/leave-balance", payload);
@@ -60,6 +78,17 @@ export default function AdminLeavePage() {
                   <div className="text-white">{t.name}</div>
                   <div className="text-sm text-gray-300">Default Annual</div>
                   <div className="text-white">{t.defaultAnnual}</div>
+                  <div className="flex justify-end">
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => deleteType.mutate(t.code)}
+                      disabled={deleteType.isPending}
+                      className="text-red-400 hover:text-red-300 hover:bg-red-900"
+                    >
+                      Delete
+                    </Button>
+                  </div>
                 </div>
               ))}
             </div>

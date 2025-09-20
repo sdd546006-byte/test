@@ -33,6 +33,12 @@ export default function RefundsPage() {
   const [selectedBooking, setSelectedBooking] = useState<any>(null);
   const [refundAmount, setRefundAmount] = useState<string>("");
   const [refundReason, setRefundReason] = useState<string>("");
+  const [raisedBy, setRaisedBy] = useState<string>(user?.firstName ? `${user.firstName} ${user.lastName || ''}`.trim() : user?.email || "");
+
+  // Filter states for refund requests
+  const [filterStart, setFilterStart] = useState<string>("");
+  const [filterEnd, setFilterEnd] = useState<string>("");
+  const [filterEmployee, setFilterEmployee] = useState<string>("");
 
   const isAdmin = useMemo(() => (user?.email === "admin@rosae.com" || user?.role === "admin"), [user]);
 
@@ -53,8 +59,13 @@ export default function RefundsPage() {
   });
 
   const submitRequest = useMutation({
-    mutationFn: async (payload: { bookingId: string; amount: number; reason: string }) => {
-      return apiRequest("POST", `/api/bookings/${payload.bookingId}/refund-request`, payload);
+    mutationFn: async (payload: { bookingId: string; amount: number; reason: string; raisedBy: string }) => {
+      return apiRequest("POST", `/api/bookings/${payload.bookingId}/refund-request`, {
+        bookingId: payload.bookingId,
+        amount: payload.amount,
+        reason: payload.reason,
+        raisedBy: payload.raisedBy
+      });
     },
     onSuccess: () => {
       toast({ title: "Refund request sent" });
@@ -62,6 +73,7 @@ export default function RefundsPage() {
       queryClient.invalidateQueries({ queryKey: ["/api/bookings"] });
       setRefundAmount("");
       setRefundReason("");
+      setRaisedBy(user?.firstName + " " + user?.lastName || user?.email || "");
     },
     onError: () => toast({ title: "Failed to send refund request", variant: "destructive" })
   });
@@ -91,9 +103,13 @@ export default function RefundsPage() {
   });
 
   const { data: refundRequests = [] } = useQuery({
-    queryKey: ["/api/refund-requests"],
+    queryKey: ["/api/refund-requests", filterStart, filterEnd, filterEmployee],
     queryFn: async () => {
-      const res = await apiRequest("GET", "/api/refund-requests");
+      const qs = new URLSearchParams();
+      if (filterStart) qs.append("startDate", filterStart);
+      if (filterEnd) qs.append("endDate", filterEnd);
+      if (filterEmployee) qs.append("employee", filterEmployee);
+      const res = await apiRequest("GET", `/api/refund-requests?${qs.toString()}`);
       const json = await res.json();
       return Array.isArray(json) ? json : [];
     },
@@ -126,7 +142,11 @@ export default function RefundsPage() {
       toast({ title: "Enter refund reason", variant: "destructive" });
       return;
     }
-    submitRequest.mutate({ bookingId: selectedBooking.id, amount: amt, reason: refundReason.trim() });
+    if (!raisedBy.trim()) {
+      toast({ title: "Enter person raising refund", variant: "destructive" });
+      return;
+    }
+    submitRequest.mutate({ bookingId: selectedBooking.id, amount: amt, reason: refundReason.trim(), raisedBy: raisedBy.trim() });
   };
 
   return (
@@ -239,7 +259,11 @@ export default function RefundsPage() {
                     <Label>Refund Amount (₹)</Label>
                     <Input value={refundAmount} onChange={(e) => setRefundAmount(e.target.value)} placeholder="0" />
                   </div>
-                  <div className="md:col-span-2">
+                  <div>
+                    <Label>Person Raising Refund</Label>
+                    <Input value={raisedBy} onChange={(e) => setRaisedBy(e.target.value)} placeholder="Your name" />
+                  </div>
+                  <div>
                     <Label>Reason</Label>
                     <Textarea rows={2} value={refundReason} onChange={(e) => setRefundReason(e.target.value)} placeholder="Reason for refund" />
                   </div>
@@ -259,11 +283,25 @@ export default function RefundsPage() {
             <CardTitle>Pending Refund Requests</CardTitle>
           </CardHeader>
           <CardContent>
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-4">
+              <div>
+                <Label>Start Date</Label>
+                <Input type="date" value={filterStart} onChange={(e) => setFilterStart(e.target.value)} />
+              </div>
+              <div>
+                <Label>End Date</Label>
+                <Input type="date" value={filterEnd} onChange={(e) => setFilterEnd(e.target.value)} />
+              </div>
+              <div>
+                <Label>Employee</Label>
+                <Input value={filterEmployee} onChange={(e) => setFilterEmployee(e.target.value)} placeholder="Filter by employee name" />
+              </div>
+            </div>
             <div className="overflow-auto">
               <Table>
                 <TableHeader>
                   <TableRow>
-                    <TableHead>Booking</TableHead>
+                    <TableHead>Raised By</TableHead>
                     <TableHead>Amount</TableHead>
                     <TableHead>Reason</TableHead>
                     <TableHead>Status</TableHead>
@@ -273,7 +311,7 @@ export default function RefundsPage() {
                 <TableBody>
                   {refundRequests.map((r: any) => (
                     <TableRow key={r.id}>
-                      <TableCell>{r.bookingId}</TableCell>
+                      <TableCell>{r.raisedBy || r.bookingId}</TableCell>
                       <TableCell>₹{Number(r.amount||0).toLocaleString('en-IN')}</TableCell>
                       <TableCell className="max-w-[360px] truncate" title={r.reason}>{r.reason}</TableCell>
                       <TableCell>

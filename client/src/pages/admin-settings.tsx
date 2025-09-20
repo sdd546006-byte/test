@@ -25,15 +25,51 @@ const settingSchema = z.object({
 export default function AdminSettings() {
   const { toast } = useToast();
   const { isAuthenticated, isLoading, user } = useAuth();
-  const [activeTab, setActiveTab] = useState("theaters");
+  const [activeTab, setActiveTab] = useState("general");
   const [isAddDialogOpen, setIsAddDialogOpen] = useState(false);
+  const [editingItem, setEditingItem] = useState<{type: string, index: number, value: string} | null>(null);
+  const [editingTheater, setEditingTheater] = useState<string | null>(null);
+  const [editingTimeSlot, setEditingTimeSlot] = useState<string | null>(null);
+  const [editingExpenseCategory, setEditingExpenseCategory] = useState<string | null>(null);
+  const [editingExpenseCreator, setEditingExpenseCreator] = useState<string | null>(null);
+  const [editValue, setEditValue] = useState("");
   
   // State for each setting type
   const [theatres, setTheatres] = useState<string[]>([]);
+  const [editingTheaterIndex, setEditingTheaterIndex] = useState<number | null>(null);
+  const [editingTheaterName, setEditingTheaterName] = useState<string>("");
+
   const [timeSlots, setTimeSlots] = useState<string[]>([]);
+  const [editingTimeSlotIndex, setEditingTimeSlotIndex] = useState<number | null>(null);
+  const [editingTimeSlotName, setEditingTimeSlotName] = useState<string>("");
+
   const [expenseCategories, setExpenseCategories] = useState<string[]>([]);
+  const [editingExpenseCategoryIndex, setEditingExpenseCategoryIndex] = useState<number | null>(null);
+  const [editingExpenseCategoryName, setEditingExpenseCategoryName] = useState<string>("");
+
   const [expenseCreators, setExpenseCreators] = useState<string[]>([]);
+  const [editingExpenseCreatorIndex, setEditingExpenseCreatorIndex] = useState<number | null>(null);
+  const [editingExpenseCreatorName, setEditingExpenseCreatorName] = useState<string>("");
+
+  const [generalSettings, setGeneralSettings] = useState({
+    theaterName: 'ROSAE Theatre',
+    contactEmail: 'contact@rosaetheatre.com',
+    phoneNumber: '+1 (555) 123-4567',
+    address: '123 Broadway Ave, New York, NY 10001',
+    enableNotifications: true,
+  });
+
+  const [bookingSettings, setBookingSettings] = useState({
+    advanceBookingDays: 30,
+    maxTicketsPerBooking: 10,
+    enableOnlineBooking: true,
+    showSeatMap: true,
+  });
+
   const [integrationSettings, setIntegrationSettings] = useState<any>({});
+  const [integrations, setIntegrations] = useState<string[]>([]);
+  const [editingIntegrationIndex, setEditingIntegrationIndex] = useState<number | null>(null);
+  const [editingIntegrationName, setEditingIntegrationName] = useState<string>("");
   
   // Fetch configuration from API
   const { data: configData, isLoading: isConfigLoading, error: configError } = useQuery({
@@ -74,24 +110,41 @@ export default function AdminSettings() {
       setTimeSlots(configData.timeSlots || []);
       setExpenseCategories(configData.expenseCategories || []);
       setExpenseCreators(configData.expenseCreators || []);
+      setIntegrations(configData.integrations || []);
+      setGeneralSettings(configData.generalSettings || {
+        theaterName: 'ROSAE Theatre',
+        contactEmail: 'contact@rosaetheatre.com',
+        phoneNumber: '+1 (555) 123-4567',
+        address: '123 Broadway Ave, New York, NY 10001',
+        enableNotifications: true,
+      });
+      setBookingSettings(configData.bookingSettings || {
+        advanceBookingDays: 30,
+        maxTicketsPerBooking: 10,
+        enableOnlineBooking: true,
+        showSeatMap: true,
+      });
       setIntegrationSettings(configData.integrationSettings || {});
     }
   }, [configData]);
   
   // Mutation to update configuration
   const updateConfigMutation = useMutation({
-    mutationFn: async (data: { theatres: string[], timeSlots: string[], expenseCategories: string[], expenseCreators: string[], integrationSettings?: any }) => {
+    mutationFn: async (data: { theatres: string[], timeSlots: string[], expenseCategories: string[], expenseCreators: string[], integrations: string[], generalSettings?: any, bookingSettings?: any, integrationSettings?: any }) => {
       const res = await apiRequest("POST", "/api/config", data);
       return await res.json();
     },
     onSuccess: (data) => {
        // Update local state with the returned data
-       setTheatres(data.theatres || []);
-       setTimeSlots(data.timeSlots || []);
-       setExpenseCategories(data.expenseCategories || []);
-       setExpenseCreators(data.expenseCreators || []);
-       setIntegrationSettings(data.integrationSettings || {});
-      
+        setTheatres(data.theatres || []);
+        setTimeSlots(data.timeSlots || []);
+        setExpenseCategories(data.expenseCategories || []);
+        setExpenseCreators(data.expenseCreators || []);
+        setIntegrations(data.integrations || []);
+        setGeneralSettings(data.generalSettings || generalSettings);
+        setBookingSettings(data.bookingSettings || bookingSettings);
+        setIntegrationSettings(data.integrationSettings || {});
+
       toast({
         title: "Success",
         description: "Configuration updated successfully",
@@ -157,69 +210,142 @@ export default function AdminSettings() {
 
   const handleAddItem = (data: { name: string }) => {
     const { name } = data;
-    
+
     // Add to the appropriate list based on active tab
-    let updatedConfig: any = { integrationSettings };
-    
+    let updatedConfig: any = { theatres, timeSlots, expenseCategories, expenseCreators, integrations, generalSettings, bookingSettings, integrationSettings };
+
     switch (activeTab) {
       case "theaters":
         const updatedTheaters = [...theatres, name];
         setTheatres(updatedTheaters);
-        updatedConfig = { theatres: updatedTheaters, timeSlots, expenseCategories, expenseCreators, integrationSettings };
+        updatedConfig.theatres = updatedTheaters;
         break;
       case "timeSlots":
         const updatedTimeSlots = [...timeSlots, name];
         setTimeSlots(updatedTimeSlots);
-        updatedConfig = { theatres: theatres, timeSlots: updatedTimeSlots, expenseCategories, expenseCreators, integrationSettings };
+        updatedConfig.timeSlots = updatedTimeSlots;
         break;
       case "expenseCategories":
         const updatedExpenseCategories = [...expenseCategories, name];
         setExpenseCategories(updatedExpenseCategories);
-        updatedConfig = { theatres: theatres, timeSlots, expenseCategories: updatedExpenseCategories, expenseCreators, integrationSettings };
+        updatedConfig.expenseCategories = updatedExpenseCategories;
         break;
       case "expenseCreators":
         const updatedExpenseCreators = [...expenseCreators, name];
         setExpenseCreators(updatedExpenseCreators);
-        updatedConfig = { theatres: theatres, timeSlots, expenseCategories, expenseCreators: updatedExpenseCreators, integrationSettings };
+        updatedConfig.expenseCreators = updatedExpenseCreators;
+        break;
+      case "integrations":
+        const updatedIntegrations = [...integrations, name];
+        setIntegrations(updatedIntegrations);
+        updatedConfig.integrations = updatedIntegrations;
         break;
     }
-    
+
     // Update configuration on the server
     updateConfigMutation.mutate(updatedConfig);
-    
+
     // Close dialog and reset form
     setIsAddDialogOpen(false);
     form.reset();
   };
 
   const handleDeleteItem = (type: string, index: number) => {
-    let updatedConfig: any = { integrationSettings };
-    
+    let updatedConfig: any = { theatres, timeSlots, expenseCategories, expenseCreators, integrations, generalSettings, bookingSettings, integrationSettings };
+
     switch (type) {
       case "theaters":
         const updatedTheaters = theatres.filter((_, i) => i !== index);
         setTheatres(updatedTheaters);
-        updatedConfig = { theatres: updatedTheaters, timeSlots, expenseCategories, expenseCreators, integrationSettings };
+        updatedConfig.theatres = updatedTheaters;
         break;
       case "timeSlots":
         const updatedTimeSlots = timeSlots.filter((_, i) => i !== index);
         setTimeSlots(updatedTimeSlots);
-        updatedConfig = { theatres: theatres, timeSlots: updatedTimeSlots, expenseCategories, expenseCreators, integrationSettings };
+        updatedConfig.timeSlots = updatedTimeSlots;
         break;
       case "expenseCategories":
         const updatedExpenseCategories = expenseCategories.filter((_, i) => i !== index);
         setExpenseCategories(updatedExpenseCategories);
-        updatedConfig = { theatres: theatres, timeSlots, expenseCategories: updatedExpenseCategories, expenseCreators, integrationSettings };
+        updatedConfig.expenseCategories = updatedExpenseCategories;
         break;
       case "expenseCreators":
         const updatedExpenseCreators = expenseCreators.filter((_, i) => i !== index);
         setExpenseCreators(updatedExpenseCreators);
-        updatedConfig = { theatres: theatres, timeSlots, expenseCategories, expenseCreators: updatedExpenseCreators, integrationSettings };
+        updatedConfig.expenseCreators = updatedExpenseCreators;
+        break;
+      case "integrations":
+        const updatedIntegrations = integrations.filter((_, i) => i !== index);
+        setIntegrations(updatedIntegrations);
+        updatedConfig.integrations = updatedIntegrations;
         break;
     }
-    
+
     // Update configuration on the server
     updateConfigMutation.mutate(updatedConfig);
+  };
+
+  const handleEditTheater = (newName: string) => {
+    if (!editingTheater) return;
+    const index = theatres.indexOf(editingTheater);
+    if (index === -1) return;
+    const updatedTheaters = [...theatres];
+    updatedTheaters[index] = newName;
+    setTheatres(updatedTheaters);
+    const updatedConfig = { theatres: updatedTheaters, timeSlots, expenseCategories, expenseCreators, integrations, generalSettings, bookingSettings, integrationSettings };
+    updateConfigMutation.mutate(updatedConfig);
+    setEditingTheater(null);
+    setEditValue("");
+  };
+
+  const handleEditTimeSlot = (newName: string) => {
+    if (!editingTimeSlot) return;
+    const index = timeSlots.indexOf(editingTimeSlot);
+    if (index === -1) return;
+    const updatedTimeSlots = [...timeSlots];
+    updatedTimeSlots[index] = newName;
+    setTimeSlots(updatedTimeSlots);
+    const updatedConfig = { theatres, timeSlots: updatedTimeSlots, expenseCategories, expenseCreators, integrations, generalSettings, bookingSettings, integrationSettings };
+    updateConfigMutation.mutate(updatedConfig);
+    setEditingTimeSlot(null);
+    setEditValue("");
+  };
+
+  const handleEditExpenseCategory = (newName: string) => {
+    if (!editingExpenseCategory) return;
+    const index = expenseCategories.indexOf(editingExpenseCategory);
+    if (index === -1) return;
+    const updatedExpenseCategories = [...expenseCategories];
+    updatedExpenseCategories[index] = newName;
+    setExpenseCategories(updatedExpenseCategories);
+    const updatedConfig = { theatres, timeSlots, expenseCategories: updatedExpenseCategories, expenseCreators, integrations, generalSettings, bookingSettings, integrationSettings };
+    updateConfigMutation.mutate(updatedConfig);
+    setEditingExpenseCategory(null);
+    setEditValue("");
+  };
+
+  const handleEditExpenseCreator = (newName: string) => {
+    if (!editingExpenseCreator) return;
+    const index = expenseCreators.indexOf(editingExpenseCreator);
+    if (index === -1) return;
+    const updatedExpenseCreators = [...expenseCreators];
+    updatedExpenseCreators[index] = newName;
+    setExpenseCreators(updatedExpenseCreators);
+    const updatedConfig = { theatres, timeSlots, expenseCategories, expenseCreators: updatedExpenseCreators, integrations, generalSettings, bookingSettings, integrationSettings };
+    updateConfigMutation.mutate(updatedConfig);
+    setEditingExpenseCreator(null);
+    setEditValue("");
+  };
+
+  const handleEditIntegration = (newName: string) => {
+    if (editingIntegrationIndex === null) return;
+    const updatedIntegrations = [...integrations];
+    updatedIntegrations[editingIntegrationIndex] = newName;
+    setIntegrations(updatedIntegrations);
+    const updatedConfig = { theatres, timeSlots, expenseCategories, expenseCreators, integrations: updatedIntegrations, generalSettings, bookingSettings, integrationSettings };
+    updateConfigMutation.mutate(updatedConfig);
+    setEditingIntegrationIndex(null);
+    setEditValue("");
   };
 
   if (isLoading || isConfigLoading) {
@@ -276,6 +402,7 @@ export default function AdminSettings() {
                   <TabsTrigger value="integrations" className="data-[state=active]:bg-rosae-red">Integrations</TabsTrigger>
                 </TabsList>
                 
+
                 <TabsContent value="theaters" className="mt-6">
                   <div className="flex justify-between items-center mb-4">
                     <h3 className="text-xl font-semibold text-white">Theater Names</h3>
@@ -319,19 +446,55 @@ export default function AdminSettings() {
                         </Form>
                       </DialogContent>
                     </Dialog>
+
+                    {/* Edit Theater Dialog */}
+                    <Dialog open={editingTheater !== null} onOpenChange={(open) => { if (!open) { setEditingTheater(null); setEditValue(""); } }}>
+                      <DialogContent className="bg-gray-800 border-gray-600 text-white">
+                        <DialogHeader>
+                          <DialogTitle className="text-white">Edit Theater</DialogTitle>
+                          <DialogDescription className="text-gray-400">Update the theater name and click Save.</DialogDescription>
+                        </DialogHeader>
+                        <div className="space-y-4">
+                          <div>
+                            <Label className="text-gray-300">Theater Name</Label>
+                            <Input
+                              value={editValue}
+                              onChange={(e) => setEditValue(e.target.value)}
+                              className="bg-gray-700 border-gray-600 text-white mt-1"
+                              placeholder="Enter theater name"
+                            />
+                          </div>
+                          <div className="flex justify-end">
+                            <Button onClick={() => handleEditTheater(editValue)} className="bg-rosae-red hover:bg-rosae-dark-red">
+                              Save
+                            </Button>
+                          </div>
+                        </div>
+                      </DialogContent>
+                    </Dialog>
                   </div>
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     {theatres.map((theater, index) => (
                       <div key={index} className="flex items-center justify-between bg-gray-700 p-3 rounded-md">
                         <span className="text-white">{theater}</span>
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          onClick={() => handleDeleteItem("theaters", index)}
-                          className="text-gray-400 hover:text-white hover:bg-gray-600"
-                        >
-                          <X className="w-4 h-4" />
-                        </Button>
+                        <div className="flex gap-2">
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            onClick={() => { setEditingTheater(theater); setEditValue(theater); }}
+                            className="text-gray-400 hover:text-white hover:bg-gray-600"
+                          >
+                            <Edit className="w-4 h-4" />
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            onClick={() => handleDeleteItem("theaters", index)}
+                            className="text-gray-400 hover:text-white hover:bg-gray-600"
+                          >
+                            <X className="w-4 h-4" />
+                          </Button>
+                        </div>
                       </div>
                     ))}
                   </div>
@@ -380,19 +543,55 @@ export default function AdminSettings() {
                         </Form>
                       </DialogContent>
                     </Dialog>
+
+                    {/* Edit Time Slot Dialog */}
+                    <Dialog open={editingTimeSlot !== null} onOpenChange={(open) => { if (!open) { setEditingTimeSlot(null); setEditValue(""); } }}>
+                      <DialogContent className="bg-gray-800 border-gray-600 text-white">
+                        <DialogHeader>
+                          <DialogTitle className="text-white">Edit Time Slot</DialogTitle>
+                          <DialogDescription className="text-gray-400">Update the time slot and click Save.</DialogDescription>
+                        </DialogHeader>
+                        <div className="space-y-4">
+                          <div>
+                            <Label className="text-gray-300">Time Slot</Label>
+                            <Input
+                              value={editValue}
+                              onChange={(e) => setEditValue(e.target.value)}
+                              className="bg-gray-700 border-gray-600 text-white mt-1"
+                              placeholder="Enter time slot (e.g., 10:00 AM - 12:00 PM)"
+                            />
+                          </div>
+                          <div className="flex justify-end">
+                            <Button onClick={() => handleEditTimeSlot(editValue)} className="bg-rosae-red hover:bg-rosae-dark-red">
+                              Save
+                            </Button>
+                          </div>
+                        </div>
+                      </DialogContent>
+                    </Dialog>
                   </div>
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     {timeSlots.map((timeSlot, index) => (
                       <div key={index} className="flex items-center justify-between bg-gray-700 p-3 rounded-md">
                         <span className="text-white">{timeSlot}</span>
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          onClick={() => handleDeleteItem("timeSlots", index)}
-                          className="text-gray-400 hover:text-white hover:bg-gray-600"
-                        >
-                          <X className="w-4 h-4" />
-                        </Button>
+                        <div className="flex gap-2">
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            onClick={() => { setEditingTimeSlot(timeSlot); setEditValue(timeSlot); }}
+                            className="text-gray-400 hover:text-white hover:bg-gray-600"
+                          >
+                            <Edit className="w-4 h-4" />
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            onClick={() => handleDeleteItem("timeSlots", index)}
+                            className="text-gray-400 hover:text-white hover:bg-gray-600"
+                          >
+                            <X className="w-4 h-4" />
+                          </Button>
+                        </div>
                       </div>
                     ))}
                   </div>
@@ -441,19 +640,55 @@ export default function AdminSettings() {
                         </Form>
                       </DialogContent>
                     </Dialog>
+
+                    {/* Edit Expense Category Dialog */}
+                    <Dialog open={editingExpenseCategory !== null} onOpenChange={(open) => { if (!open) { setEditingExpenseCategory(null); setEditValue(""); } }}>
+                      <DialogContent className="bg-gray-800 border-gray-600 text-white">
+                        <DialogHeader>
+                          <DialogTitle className="text-white">Edit Expense Category</DialogTitle>
+                          <DialogDescription className="text-gray-400">Update the category name and click Save.</DialogDescription>
+                        </DialogHeader>
+                        <div className="space-y-4">
+                          <div>
+                            <Label className="text-gray-300">Category Name</Label>
+                            <Input
+                              value={editValue}
+                              onChange={(e) => setEditValue(e.target.value)}
+                              className="bg-gray-700 border-gray-600 text-white mt-1"
+                              placeholder="Enter category name"
+                            />
+                          </div>
+                          <div className="flex justify-end">
+                            <Button onClick={() => handleEditExpenseCategory(editValue)} className="bg-rosae-red hover:bg-rosae-dark-red">
+                              Save
+                            </Button>
+                          </div>
+                        </div>
+                      </DialogContent>
+                    </Dialog>
                   </div>
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     {expenseCategories.map((category, index) => (
                       <div key={index} className="flex items-center justify-between bg-gray-700 p-3 rounded-md">
                         <span className="text-white">{category}</span>
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          onClick={() => handleDeleteItem("expenseCategories", index)}
-                          className="text-gray-400 hover:text-white hover:bg-gray-600"
-                        >
-                          <X className="w-4 h-4" />
-                        </Button>
+                        <div className="flex gap-2">
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            onClick={() => { setEditingExpenseCategory(category); setEditValue(category); }}
+                            className="text-gray-400 hover:text-white hover:bg-gray-600"
+                          >
+                            <Edit className="w-4 h-4" />
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            onClick={() => handleDeleteItem("expenseCategories", index)}
+                            className="text-gray-400 hover:text-white hover:bg-gray-600"
+                          >
+                            <X className="w-4 h-4" />
+                          </Button>
+                        </div>
                       </div>
                     ))}
                   </div>
@@ -502,48 +737,154 @@ export default function AdminSettings() {
                         </Form>
                       </DialogContent>
                     </Dialog>
+
+                    {/* Edit Expense Creator Dialog */}
+                    <Dialog open={editingExpenseCreator !== null} onOpenChange={(open) => { if (!open) { setEditingExpenseCreator(null); setEditValue(""); } }}>
+                      <DialogContent className="bg-gray-800 border-gray-600 text-white">
+                        <DialogHeader>
+                          <DialogTitle className="text-white">Edit Expense Creator</DialogTitle>
+                          <DialogDescription className="text-gray-400">Update the creator name and click Save.</DialogDescription>
+                        </DialogHeader>
+                        <div className="space-y-4">
+                          <div>
+                            <Label className="text-gray-300">Creator Name</Label>
+                            <Input
+                              value={editValue}
+                              onChange={(e) => setEditValue(e.target.value)}
+                              className="bg-gray-700 border-gray-600 text-white mt-1"
+                              placeholder="Enter creator name"
+                            />
+                          </div>
+                          <div className="flex justify-end">
+                            <Button onClick={() => handleEditExpenseCreator(editValue)} className="bg-rosae-red hover:bg-rosae-dark-red">
+                              Save
+                            </Button>
+                          </div>
+                        </div>
+                      </DialogContent>
+                    </Dialog>
                   </div>
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     {expenseCreators.map((creator, index) => (
                       <div key={index} className="flex items-center justify-between bg-gray-700 p-3 rounded-md">
                         <span className="text-white">{creator}</span>
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          onClick={() => handleDeleteItem("expenseCreators", index)}
-                          className="text-gray-400 hover:text-white hover:bg-gray-600"
-                        >
-                          <X className="w-4 h-4" />
-                        </Button>
+                        <div className="flex gap-2">
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            onClick={() => { setEditingExpenseCreator(creator); setEditValue(creator); }}
+                            className="text-gray-400 hover:text-white hover:bg-gray-600"
+                          >
+                            <Edit className="w-4 h-4" />
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            onClick={() => handleDeleteItem("expenseCreators", index)}
+                            className="text-gray-400 hover:text-white hover:bg-gray-600"
+                          >
+                            <X className="w-4 h-4" />
+                          </Button>
+                        </div>
                       </div>
                     ))}
                   </div>
                 </TabsContent>
 
-                {/* Integrations tab */}
                 <TabsContent value="integrations" className="mt-6">
-                  <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-                    <div className="lg:col-span-2 space-y-6">
-                      <Card className="bg-gray-800 border-gray-600">
-                        <CardHeader>
-                          <CardTitle className="text-white">Integrations</CardTitle>
-                        </CardHeader>
-                        <CardContent className="text-white">
-                          <p className="text-gray-400">No integrations configured.</p>
-                        </CardContent>
-                      </Card>
-                    </div>
+                  <div className="flex justify-between items-center mb-4">
+                    <h3 className="text-xl font-semibold text-white">Integrations</h3>
+                    <Dialog open={isAddDialogOpen && activeTab === "integrations"} onOpenChange={(open) => setIsAddDialogOpen(open)}>
+                      <DialogTrigger asChild>
+                        <Button className="bg-rosae-red hover:bg-rosae-dark-red">
+                          <Plus className="mr-2 w-4 h-4" />
+                          Add Integration
+                        </Button>
+                      </DialogTrigger>
+                      <DialogContent className="bg-gray-800 border-gray-600 text-white">
+                        <DialogHeader>
+                          <DialogTitle className="text-white">Add New Integration</DialogTitle>
+                          <DialogDescription className="text-gray-400">Enter an integration name and click Save.</DialogDescription>
+                        </DialogHeader>
+                        <Form {...form}>
+                          <form onSubmit={form.handleSubmit(handleAddItem)} className="space-y-4">
+                            <FormField
+                              control={form.control}
+                              name="name"
+                              render={({ field }) => (
+                                <FormItem>
+                                  <FormLabel className="text-gray-300">Integration Name</FormLabel>
+                                  <FormControl>
+                                    <Input
+                                      placeholder="Enter integration name"
+                                      className="bg-gray-700 border-gray-600 text-white"
+                                      {...field}
+                                    />
+                                  </FormControl>
+                                  <FormMessage />
+                                </FormItem>
+                              )}
+                            />
+                            <div className="flex justify-end">
+                              <Button type="submit" className="bg-rosae-red hover:bg-rosae-dark-red">
+                                Save
+                              </Button>
+                            </div>
+                          </form>
+                        </Form>
+                      </DialogContent>
+                    </Dialog>
 
-                    <div className="lg:col-span-1">
-                      <Card className="bg-gray-800 border-gray-600 overflow-hidden">
-                        <CardHeader>
-                          <CardTitle className="text-white">ROSAE</CardTitle>
-                        </CardHeader>
-                        <CardContent className="flex items-center justify-center p-6">
-                          <img src="/rosae-logo.jpg" alt="ROSAE" className="rounded-md max-h-40 object-contain" />
-                        </CardContent>
-                      </Card>
-                    </div>
+                    {/* Edit Integration Dialog */}
+                    <Dialog open={editingIntegrationIndex !== null} onOpenChange={(open) => { if (!open) { setEditingIntegrationIndex(null); setEditValue(""); } }}>
+                      <DialogContent className="bg-gray-800 border-gray-600 text-white">
+                        <DialogHeader>
+                          <DialogTitle className="text-white">Edit Integration</DialogTitle>
+                          <DialogDescription className="text-gray-400">Update the integration name and click Save.</DialogDescription>
+                        </DialogHeader>
+                        <div className="space-y-4">
+                          <div>
+                            <Label className="text-gray-300">Integration Name</Label>
+                            <Input
+                              value={editValue}
+                              onChange={(e) => setEditValue(e.target.value)}
+                              className="bg-gray-700 border-gray-600 text-white mt-1"
+                              placeholder="Enter integration name"
+                            />
+                          </div>
+                          <div className="flex justify-end">
+                            <Button onClick={() => handleEditIntegration(editValue)} className="bg-rosae-red hover:bg-rosae-dark-red">
+                              Save
+                            </Button>
+                          </div>
+                        </div>
+                      </DialogContent>
+                    </Dialog>
+                  </div>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    {integrations.map((integration, index) => (
+                      <div key={index} className="flex items-center justify-between bg-gray-700 p-3 rounded-md">
+                        <span className="text-white">{integration}</span>
+                        <div className="flex gap-2">
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            onClick={() => { setEditingIntegrationIndex(index); setEditValue(integration); }}
+                            className="text-gray-400 hover:text-white hover:bg-gray-600"
+                          >
+                            <Edit className="w-4 h-4" />
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            onClick={() => handleDeleteItem("integrations", index)}
+                            className="text-gray-400 hover:text-white hover:bg-gray-600"
+                          >
+                            <X className="w-4 h-4" />
+                          </Button>
+                        </div>
+                      </div>
+                    ))}
                   </div>
                 </TabsContent>
               </Tabs>

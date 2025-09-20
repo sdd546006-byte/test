@@ -491,6 +491,78 @@ export function initializeDatabase() {
       created_at TEXT DEFAULT CURRENT_TIMESTAMP,
       updated_at TEXT DEFAULT CURRENT_TIMESTAMP
     );
+
+    CREATE TABLE IF NOT EXISTS notes (
+      id TEXT PRIMARY KEY DEFAULT (
+        hex(randomblob(4)) || '-' || hex(randomblob(2)) || '-4' ||
+        substr(hex(randomblob(2)),2) || '-' ||
+        substr('89ab',abs(random()) % 4 + 1, 1) ||
+        substr(hex(randomblob(2)),2) || '-' || hex(randomblob(6))
+      ),
+      title TEXT NOT NULL,
+      description TEXT,
+      reminder_date TEXT,
+      status TEXT DEFAULT 'pending',
+      created_by TEXT REFERENCES users(id),
+      assigned_employees TEXT,
+      booking_id TEXT REFERENCES bookings(id),
+      created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+      updated_at TEXT DEFAULT CURRENT_TIMESTAMP
+    );
+
+    -- Infrastructure Issues table
+    CREATE TABLE IF NOT EXISTS infrastructure_issues (
+      id TEXT PRIMARY KEY DEFAULT (
+        hex(randomblob(4)) || '-' || hex(randomblob(2)) || '-4' ||
+        substr(hex(randomblob(2)),2) || '-' ||
+        substr('89ab',abs(random()) % 4 + 1, 1) ||
+        substr(hex(randomblob(2)),2) || '-' || hex(randomblob(6))
+      ),
+      title TEXT NOT NULL,
+      description TEXT,
+      customer_details TEXT,
+      assigned_employee TEXT REFERENCES users(id),
+      expected_completion_date TEXT,
+      status TEXT DEFAULT 'In-progress',
+      root_cause TEXT,
+      resolution_steps TEXT,
+      created_by TEXT REFERENCES users(id) NOT NULL,
+      created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+      updated_at TEXT DEFAULT CURRENT_TIMESTAMP
+    );
+
+    -- Infrastructure Issue Comments table
+    CREATE TABLE IF NOT EXISTS infrastructure_issue_comments (
+      id TEXT PRIMARY KEY DEFAULT (
+        hex(randomblob(4)) || '-' || hex(randomblob(2)) || '-4' ||
+        substr(hex(randomblob(2)),2) || '-' ||
+        substr('89ab',abs(random()) % 4 + 1, 1) ||
+        substr(hex(randomblob(2)),2) || '-' || hex(randomblob(6))
+      ),
+      issue_id TEXT REFERENCES infrastructure_issues(id) NOT NULL,
+      comment TEXT NOT NULL,
+      created_by TEXT REFERENCES users(id) NOT NULL,
+      created_at TEXT DEFAULT CURRENT_TIMESTAMP
+    );
+
+    -- Tasks table
+    CREATE TABLE IF NOT EXISTS tasks (
+      id TEXT PRIMARY KEY DEFAULT (
+        hex(randomblob(4)) || '-' || hex(randomblob(2)) || '-4' ||
+        substr(hex(randomblob(2)),2) || '-' ||
+        substr('89ab',abs(random()) % 4 + 1, 1) ||
+        substr(hex(randomblob(2)),2) || '-' || hex(randomblob(6))
+      ),
+      title TEXT NOT NULL,
+      description TEXT,
+      assigned_users TEXT,
+      status TEXT DEFAULT 'pending',
+      notes TEXT,
+      date TEXT NOT NULL,
+      created_by TEXT REFERENCES users(id) NOT NULL,
+      created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+      updated_at TEXT DEFAULT CURRENT_TIMESTAMP
+    );
   `);
 
   // Ensure daily_income has adjusted columns (for existing DBs)
