@@ -1,6 +1,6 @@
 /**
- * CDL Public Wizard - Customer Facing Page (Redesigned)
- * Inspired by TheBingeTown design with clean white background
+ * CDL Public Wizard - Customer Facing Page (Modern Light Theme)
+ * Clean, professional design with sidebar for selections and pricing
  */
 
 import { useState, useEffect } from "react";
@@ -12,7 +12,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
-import { ChevronLeft, ChevronRight, Check, User, IndianRupee, CheckCircle } from "lucide-react";
+import { ChevronLeft, ChevronRight, Check, User, IndianRupee, CheckCircle, ShoppingCart, Sparkles, X, Plus, Minus } from "lucide-react";
 
 export default function CDLWizard() {
     const [, navigate] = useLocation();
