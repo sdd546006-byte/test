@@ -320,26 +320,30 @@ export default function DecorationsManagement() {
                       <tbody>
                         {filteredSubmissions.map((sub: any) => (
                           <tr key={sub.id} className="border-b border-gray-100 text-gray-900 hover:bg-purple-50 transition-colors duration-200">
-                            <td className="py-4">{sub.bookingId?.slice(0, 8)}...</td>
+                            <td className="py-4 font-mono text-sm">{sub.bookingId?.slice(0, 8)}...</td>
                             <td className="py-4">
-                              <div>{sub.customerName}</div>
-                              <div className="text-sm text-gray-400">{sub.customerPhone}</div>
+                              <div className="font-medium text-gray-900">{sub.customerName}</div>
+                              <div className="text-sm text-gray-600">{sub.customerPhone}</div>
                             </td>
-                            <td className="py-4 text-sm">{new Date(sub.submittedAt).toLocaleDateString()}</td>
-                            <td className="py-4 text-sm">{sub.selectedThemePrice ? `₹${sub.selectedThemePrice}` : '-'}</td>
-                            <td className="py-4 text-sm">
-                              {sub.selectedCakes ? JSON.parse(sub.selectedCakes).length : 0}
+                            <td className="py-4 text-sm text-gray-700">{new Date(sub.submittedAt).toLocaleDateString()}</td>
+                            <td className="py-4 text-sm font-medium text-purple-600">{sub.selectedThemePrice ? `₹${sub.selectedThemePrice}` : '-'}</td>
+                            <td className="py-4 text-sm text-center">
+                              <span className="bg-amber-100 text-amber-800 px-2 py-1 rounded-full text-xs font-medium">
+                                {sub.selectedCakes ? JSON.parse(sub.selectedCakes).length : 0}
+                              </span>
                             </td>
-                            <td className="py-4 text-sm">
-                              {sub.selectedDecorations ? JSON.parse(sub.selectedDecorations).length : 0}
+                            <td className="py-4 text-sm text-center">
+                              <span className="bg-pink-100 text-pink-800 px-2 py-1 rounded-full text-xs font-medium">
+                                {sub.selectedDecorations ? JSON.parse(sub.selectedDecorations).length : 0}
+                              </span>
                             </td>
-                            <td className="py-4 text-emerald-400 font-medium">₹{sub.totalPointsUsed || 0}</td>
-                            <td className="py-4 font-semibold">₹{sub.finalAmountToPay || 0}</td>
+                            <td className="py-4 text-emerald-600 font-bold">₹{sub.totalPointsUsed || 0}</td>
+                            <td className="py-4 font-bold text-gray-900">₹{sub.finalAmountToPay || 0}</td>
                             <td className="py-4">
                               <Badge className={
-                                sub.paymentStatus === 'completed' ? 'bg-green-600/20 text-green-400 border-green-600/30' :
-                                sub.paymentStatus === 'free' ? 'bg-blue-600/20 text-blue-400 border-blue-600/30' :
-                                'bg-yellow-600/20 text-yellow-400 border-yellow-600/30'
+                                sub.paymentStatus === 'completed' ? 'bg-green-100 text-green-700 border-green-300' :
+                                sub.paymentStatus === 'free' ? 'bg-blue-100 text-blue-700 border-blue-300' :
+                                'bg-yellow-100 text-yellow-700 border-yellow-300'
                               }>
                                 {sub.paymentStatus}
                               </Badge>
@@ -353,7 +357,7 @@ export default function DecorationsManagement() {
                                     setSelectedSubmission(sub);
                                     setShowSubmissionDetail(true);
                                   }}
-                                  className="border-blue-600/40 text-blue-300 hover:bg-blue-600/15"
+                                  className="border-2 border-blue-200 text-blue-700 hover:bg-blue-50 hover:border-blue-300"
                                 >
                                   <Eye className="w-4 h-4" />
                                 </Button>
@@ -361,7 +365,7 @@ export default function DecorationsManagement() {
                                   <Button
                                     size="sm"
                                     onClick={() => updatePaymentMutation.mutate({ id: sub.id, status: 'completed' })}
-                                    className="bg-green-600 hover:bg-green-700"
+                                    className="bg-green-600 hover:bg-green-700 text-white shadow-md"
                                   >
                                     Mark Paid
                                   </Button>
