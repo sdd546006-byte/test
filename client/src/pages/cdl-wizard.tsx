@@ -374,78 +374,100 @@ export default function CDLWizard() {
                     {/* Main Content Area */}
                     <div className="flex-1 min-w-0">
 
-                {/* Step 1: Theme Selection */}
-                {currentStep === 1 && (
-                    <div className="space-y-8">
-                        <h2 className="text-2xl md:text-3xl font-bold text-gray-900 text-center">
-                            Choose Your Occasion
-                        </h2>
-
-                        {/* Theme Grid */}
-                        <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 md:gap-8">
-                            {(cdlData.themes || []).map((theme: any) => (
-                                <div
-                                    key={theme.id}
-                                    onClick={() => handleThemeSelect(theme)}
-                                    className="cursor-pointer group"
-                                >
-                                    <div className={`relative rounded-3xl p-6 md:p-8 lg:p-10 transition-all duration-300 ${
-                                        selectedTheme?.id === theme.id
-                                            ? "bg-purple-100 shadow-xl"
-                                            : "bg-gray-50 hover:bg-purple-50 hover:shadow-lg"
-                                    }`}>
-                                        <div className="aspect-square flex items-center justify-center">
-                                            <img
-                                                src={theme.imageUrl}
-                                                alt={theme.name}
-                                                className="w-full h-full object-contain"
-                                                onError={(e) => {
-                                                    e.currentTarget.onerror = null;
-                                                    e.currentTarget.src = 'https://via.placeholder.com/300x300/EDE9FE/7C3AED?text=' + theme.name;
-                                                }}
-                                            />
-                                        </div>
-                                        {selectedTheme?.id === theme.id && (
-                                            <div className="absolute inset-0 flex items-center justify-center">
-                                                <div className="bg-white rounded-full p-4 shadow-2xl border-4 border-purple-500">
-                                                    <Check className="w-10 h-10 md:w-12 md:h-12 text-purple-600" />
-                                                </div>
-                                            </div>
-                                        )}
-                                    </div>
-                                    <h3 className="text-center mt-4 text-base md:text-lg font-semibold text-gray-800">
-                                        {theme.name}
-                                    </h3>
+                        {/* Step 1: Theme Selection */}
+                        {currentStep === 1 && (
+                            <div className="space-y-8">
+                                <div className="text-center">
+                                    <h2 className="text-3xl font-bold text-gray-900 mb-2">
+                                        Choose Your Occasion
+                                    </h2>
+                                    <p className="text-gray-600">Select the perfect theme for your celebration</p>
                                 </div>
-                            ))}
-                        </div>
 
-                        {/* Special Person Name Input */}
-                        {selectedTheme && (
-                            <Card className="max-w-2xl mx-auto border-gray-200 shadow-lg animate-in fade-in slide-in-from-bottom duration-500">
-                                <CardContent className="p-6 md:p-8">
-                                    <Label htmlFor="specialPersonName" className="text-gray-900 font-semibold text-lg mb-4 block">
-                                        Nick name of {selectedTheme.name.toLowerCase().includes('birthday') ? 'birthday person' : 'special person'} *
-                                    </Label>
-                                    <Input
-                                        id="specialPersonName"
-                                        value={specialPersonName}
-                                        onChange={(e) => setSpecialPersonName(e.target.value)}
-                                        placeholder="Enter their name"
-                                        className="h-14 text-lg border-2 border-gray-300 focus:border-purple-500 focus:ring-4 focus:ring-purple-100 rounded-xl"
-                                    />
-                                    <Button
-                                        onClick={() => setCurrentStep(2)}
-                                        disabled={!specialPersonName.trim()}
-                                        className="w-full mt-6 bg-purple-600 hover:bg-purple-700 text-white h-14 text-lg rounded-xl shadow-lg disabled:opacity-50"
-                                    >
-                                        Continue <ChevronRight className="w-5 h-5 ml-2" />
-                                    </Button>
-                                </CardContent>
-                            </Card>
+                                {/* Theme Grid */}
+                                <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 md:gap-6">
+                                    {(cdlData.themes || []).map((theme: any) => (
+                                        <div
+                                            key={theme.id}
+                                            onClick={() => handleThemeSelect(theme)}
+                                            className="cursor-pointer group"
+                                        >
+                                            <Card className={`overflow-hidden transition-all duration-300 hover:shadow-xl hover:-translate-y-1 ${
+                                                selectedTheme?.id === theme.id
+                                                    ? "ring-4 ring-purple-300 shadow-2xl bg-purple-50"
+                                                    : "hover:ring-2 hover:ring-purple-200"
+                                            }`}>
+                                                <CardContent className="p-0">
+                                                    <div className="aspect-[4/3] relative overflow-hidden">
+                                                        <img
+                                                            src={theme.imageUrl}
+                                                            alt={theme.name}
+                                                            className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
+                                                            onError={(e) => {
+                                                                e.currentTarget.onerror = null;
+                                                                e.currentTarget.src = 'https://via.placeholder.com/300x225/E5E7EB/6B7280?text=' + encodeURIComponent(theme.name);
+                                                            }}
+                                                        />
+                                                        {selectedTheme?.id === theme.id && (
+                                                            <div className="absolute inset-0 bg-purple-900/20 flex items-center justify-center">
+                                                                <div className="bg-white rounded-full p-3 shadow-xl">
+                                                                    <Check className="w-6 h-6 text-purple-600" />
+                                                                </div>
+                                                            </div>
+                                                        )}
+                                                    </div>
+                                                    <div className="p-4">
+                                                        <h3 className="font-semibold text-gray-900 text-center mb-1">{theme.name}</h3>
+                                                        <p className="text-sm text-gray-600 text-center line-clamp-2">{theme.description}</p>
+                                                        <div className="mt-2 flex items-center justify-center">
+                                                            <span className="text-purple-600 font-bold">₹{theme.price}</span>
+                                                            {cdlData.points.themePoints >= theme.price && (
+                                                                <Badge className="ml-2 bg-green-100 text-green-700 border-green-200">FREE</Badge>
+                                                            )}
+                                                        </div>
+                                                    </div>
+                                                </CardContent>
+                                            </Card>
+                                        </div>
+                                    ))}
+                                </div>
+
+                                {/* Special Person Name Input */}
+                                {selectedTheme && (
+                                    <Card className="max-w-2xl mx-auto shadow-xl border-0 animate-in fade-in slide-in-from-bottom duration-500">
+                                        <CardContent className="p-8">
+                                            <div className="text-center mb-6">
+                                                <div className="w-16 h-16 bg-purple-100 rounded-full flex items-center justify-center mx-auto mb-4">
+                                                    <User className="w-8 h-8 text-purple-600" />
+                                                </div>
+                                                <h3 className="text-xl font-bold text-gray-900 mb-2">Almost there!</h3>
+                                                <p className="text-gray-600">Tell us who this celebration is for</p>
+                                            </div>
+                                            
+                                            <div className="space-y-4">
+                                                <Label htmlFor="specialPersonName" className="text-gray-900 font-semibold block">
+                                                    Name of the {selectedTheme.name.toLowerCase().includes('birthday') ? 'birthday person' : 'special person'} *
+                                                </Label>
+                                                <Input
+                                                    id="specialPersonName"
+                                                    value={specialPersonName}
+                                                    onChange={(e) => setSpecialPersonName(e.target.value)}
+                                                    placeholder="Enter their name"
+                                                    className="h-12 text-lg border-2 border-gray-200 focus:border-purple-500 focus:ring-4 focus:ring-purple-100 rounded-xl"
+                                                />
+                                                <Button
+                                                    onClick={() => setCurrentStep(2)}
+                                                    disabled={!specialPersonName.trim()}
+                                                    className="w-full bg-gradient-to-r from-purple-600 to-purple-700 hover:from-purple-700 hover:to-purple-800 text-white h-12 text-lg rounded-xl shadow-lg disabled:opacity-50 disabled:cursor-not-allowed transition-all duration-300"
+                                                >
+                                                    Continue to Cakes <ChevronRight className="w-5 h-5 ml-2" />
+                                                </Button>
+                                            </div>
+                                        </CardContent>
+                                    </Card>
+                                )}
+                            </div>
                         )}
-                    </div>
-                )}
 
                 {/* Step 2: Cake Selection */}
                 {currentStep === 2 && (
