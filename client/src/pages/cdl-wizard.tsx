@@ -161,6 +161,22 @@ export default function CDLWizard() {
         };
     };
 
+    const updateCakeQuantity = (cakeId: string, delta: number) => {
+        setSelectedCakes(prev => prev.map(cake => 
+            cake.id === cakeId 
+                ? { ...cake, quantity: Math.max(0, (cake.quantity || 1) + delta) }
+                : cake
+        ).filter(cake => cake.quantity > 0));
+    };
+
+    const updateDecorationQuantity = (decoId: string, delta: number) => {
+        setSelectedDecorations(prev => prev.map(deco => 
+            deco.id === decoId 
+                ? { ...deco, quantity: Math.max(0, (deco.quantity || 1) + delta) }
+                : deco
+        ).filter(deco => deco.quantity > 0));
+    };
+
     const totals = calculateTotals();
     const progress = (currentStep / 5) * 100;
 
