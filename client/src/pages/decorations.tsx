@@ -12,7 +12,11 @@ import { useToast } from "@/hooks/use-toast";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useState } from "react";
+<<<<<<< HEAD
 import { Plus, Edit, Trash2, Search, Download, Eye, CheckCircle, XCircle, Image as ImageIcon, ShoppingCart, IndianRupee, Sparkles } from "lucide-react";
+=======
+import { Plus, Edit, Trash2, Search, Download, Eye, CheckCircle, XCircle, Image as ImageIcon } from "lucide-react";
+>>>>>>> cb62fde7cbbd547a50cb56fc877bdb88ce35b283
 
 export default function DecorationsManagement() {
   const { user } = useAuth();
@@ -65,8 +69,13 @@ export default function DecorationsManagement() {
 
   const filteredSubmissions = (submissions || []).filter((sub: any) => {
     if (paymentStatusFilter !== "all" && sub.paymentStatus !== paymentStatusFilter) return false;
+<<<<<<< HEAD
     if (searchFilter && !sub.customerName?.toLowerCase().includes(searchFilter.toLowerCase()) &&
         !sub.customerPhone?.includes(searchFilter)) return false;
+=======
+    if (searchFilter && !sub.customerName.toLowerCase().includes(searchFilter.toLowerCase()) && 
+        !sub.customerPhone.includes(searchFilter)) return false;
+>>>>>>> cb62fde7cbbd547a50cb56fc877bdb88ce35b283
     return true;
   });
 
@@ -318,6 +327,7 @@ export default function DecorationsManagement() {
                         </tr>
                       </thead>
                       <tbody>
+<<<<<<< HEAD
                         {filteredSubmissions.map((sub: any) => {
                           let cakesCount = 0;
                           let decorationsCount = 0;
@@ -391,6 +401,64 @@ export default function DecorationsManagement() {
                             </tr>
                           );
                         })}
+=======
+                        {filteredSubmissions.map((sub: any) => (
+                          <tr key={sub.id} className="border-b border-gray-100 text-gray-900 hover:bg-purple-50 transition-colors duration-200">
+                            <td className="py-4 font-mono text-sm">{sub.bookingId?.slice(0, 8)}...</td>
+                            <td className="py-4">
+                              <div className="font-medium text-gray-900">{sub.customerName}</div>
+                              <div className="text-sm text-gray-600">{sub.customerPhone}</div>
+                            </td>
+                            <td className="py-4 text-sm text-gray-700">{new Date(sub.submittedAt).toLocaleDateString()}</td>
+                            <td className="py-4 text-sm font-medium text-purple-600">{sub.selectedThemePrice ? `₹${sub.selectedThemePrice}` : '-'}</td>
+                            <td className="py-4 text-sm text-center">
+                              <span className="bg-amber-100 text-amber-800 px-2 py-1 rounded-full text-xs font-medium">
+                                {sub.selectedCakes ? JSON.parse(sub.selectedCakes).length : 0}
+                              </span>
+                            </td>
+                            <td className="py-4 text-sm text-center">
+                              <span className="bg-pink-100 text-pink-800 px-2 py-1 rounded-full text-xs font-medium">
+                                {sub.selectedDecorations ? JSON.parse(sub.selectedDecorations).length : 0}
+                              </span>
+                            </td>
+                            <td className="py-4 text-emerald-600 font-bold">₹{sub.totalPointsUsed || 0}</td>
+                            <td className="py-4 font-bold text-gray-900">₹{sub.finalAmountToPay || 0}</td>
+                            <td className="py-4">
+                              <Badge className={
+                                sub.paymentStatus === 'completed' ? 'bg-green-100 text-green-700 border-green-300' :
+                                sub.paymentStatus === 'free' ? 'bg-blue-100 text-blue-700 border-blue-300' :
+                                'bg-yellow-100 text-yellow-700 border-yellow-300'
+                              }>
+                                {sub.paymentStatus}
+                              </Badge>
+                            </td>
+                            <td className="py-4">
+                              <div className="flex gap-2">
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  onClick={() => {
+                                    setSelectedSubmission(sub);
+                                    setShowSubmissionDetail(true);
+                                  }}
+                                  className="border-2 border-blue-200 text-blue-700 hover:bg-blue-50 hover:border-blue-300"
+                                >
+                                  <Eye className="w-4 h-4" />
+                                </Button>
+                                {sub.paymentStatus === 'pending' && (
+                                  <Button
+                                    size="sm"
+                                    onClick={() => updatePaymentMutation.mutate({ id: sub.id, status: 'completed' })}
+                                    className="bg-green-600 hover:bg-green-700 text-white shadow-md"
+                                  >
+                                    Mark Paid
+                                  </Button>
+                                )}
+                              </div>
+                            </td>
+                          </tr>
+                        ))}
+>>>>>>> cb62fde7cbbd547a50cb56fc877bdb88ce35b283
                       </tbody>
                     </table>
                   </div>

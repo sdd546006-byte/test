@@ -182,6 +182,7 @@ export default function CDLWizard() {
 
     // Sidebar Component
     const OrderSidebar = () => (
+<<<<<<< HEAD
         <div className="bg-white/80 backdrop-blur-xl border border-white/20 rounded-3xl shadow-2xl p-8 sticky top-6">
             <div className="flex items-center gap-3 mb-8">
                 <div className="w-10 h-10 bg-gradient-to-br from-indigo-500 to-purple-600 rounded-xl flex items-center justify-center shadow-lg">
@@ -224,12 +225,51 @@ export default function CDLWizard() {
                             <p className="font-bold text-xl text-gray-900">
                                 {totals.themePointsUsed >= selectedTheme.price ? (
                                     <span className="text-emerald-600">FREE</span>
+=======
+        <div className="bg-white border border-gray-200 rounded-2xl shadow-xl p-6 sticky top-4">
+            <div className="flex items-center gap-2 mb-6">
+                <ShoppingCart className="w-5 h-5 text-purple-600" />
+                <h3 className="text-lg font-bold text-gray-900">Your Selection</h3>
+            </div>
+
+            {/* Booking Info */}
+            <div className="mb-6 p-4 bg-purple-50 rounded-xl border border-purple-100">
+                <p className="text-sm text-purple-700 font-medium">Booking Date</p>
+                <p className="text-purple-900 font-semibold">
+                    {cdlData?.booking?.bookingDate ? new Date(cdlData.booking.bookingDate).toLocaleDateString('en-IN', {
+                        weekday: 'short',
+                        month: 'short', 
+                        day: 'numeric'
+                    }) : 'N/A'}
+                </p>
+            </div>
+
+            <div className="space-y-4 mb-6">
+                {/* Theme */}
+                {selectedTheme && (
+                    <div className="flex items-center gap-3 p-3 bg-gray-50 rounded-xl">
+                        <div className="w-10 h-10 bg-purple-100 rounded-lg flex items-center justify-center">
+                            <Sparkles className="w-5 h-5 text-purple-600" />
+                        </div>
+                        <div className="flex-1">
+                            <p className="font-medium text-gray-900">{selectedTheme.name}</p>
+                            <p className="text-sm text-gray-600">For {specialPersonName}</p>
+                        </div>
+                        <div className="text-right">
+                            <p className="font-semibold text-gray-900">
+                                {totals.themePointsUsed >= selectedTheme.price ? (
+                                    <span className="text-green-600">FREE</span>
+>>>>>>> cb62fde7cbbd547a50cb56fc877bdb88ce35b283
                                 ) : (
                                     `₹${selectedTheme.price - totals.themePointsUsed}`
                                 )}
                             </p>
                             {totals.themePointsUsed > 0 && (
+<<<<<<< HEAD
                                 <p className="text-xs text-emerald-600 font-medium">₹{totals.themePointsUsed} credits used</p>
+=======
+                                <p className="text-xs text-green-600">₹{totals.themePointsUsed} credit applied</p>
+>>>>>>> cb62fde7cbbd547a50cb56fc877bdb88ce35b283
                             )}
                         </div>
                     </div>
@@ -237,6 +277,7 @@ export default function CDLWizard() {
 
                 {/* Cakes */}
                 {selectedCakes.map(cake => (
+<<<<<<< HEAD
                     <div key={cake.id} className="group flex items-center gap-4 p-4 bg-gradient-to-r from-amber-50 to-orange-50 rounded-2xl border border-amber-100 hover:shadow-md transition-all duration-300">
                         <div className="w-12 h-12 bg-gradient-to-br from-amber-500 to-orange-600 rounded-xl flex items-center justify-center shadow-lg text-2xl">
                             🎂
@@ -248,12 +289,25 @@ export default function CDLWizard() {
                         <div className="text-right">
                             <p className="font-bold text-xl text-gray-900">₹{cake.price * (cake.quantity || 1)}</p>
                             <p className="text-xs text-amber-600">₹{cake.price} each</p>
+=======
+                    <div key={cake.id} className="flex items-center gap-3 p-3 bg-gray-50 rounded-xl">
+                        <div className="w-10 h-10 bg-amber-100 rounded-lg flex items-center justify-center text-lg">
+                            🎂
+                        </div>
+                        <div className="flex-1">
+                            <p className="font-medium text-gray-900">{cake.name}</p>
+                            <p className="text-sm text-gray-600">Qty: {cake.quantity || 1}</p>
+                        </div>
+                        <div className="text-right">
+                            <p className="font-semibold text-gray-900">₹{cake.price * (cake.quantity || 1)}</p>
+>>>>>>> cb62fde7cbbd547a50cb56fc877bdb88ce35b283
                         </div>
                     </div>
                 ))}
 
                 {/* Decorations */}
                 {selectedDecorations.map(deco => (
+<<<<<<< HEAD
                     <div key={deco.id} className="group flex items-center gap-4 p-4 bg-gradient-to-r from-rose-50 to-pink-50 rounded-2xl border border-rose-100 hover:shadow-md transition-all duration-300">
                         <div className="w-12 h-12 bg-gradient-to-br from-rose-500 to-pink-600 rounded-xl flex items-center justify-center shadow-lg text-2xl">
                             🎈
@@ -265,23 +319,42 @@ export default function CDLWizard() {
                         <div className="text-right">
                             <p className="font-bold text-xl text-gray-900">₹{deco.price * (deco.quantity || 1)}</p>
                             <p className="text-xs text-rose-600">₹{deco.price} each</p>
+=======
+                    <div key={deco.id} className="flex items-center gap-3 p-3 bg-gray-50 rounded-xl">
+                        <div className="w-10 h-10 bg-pink-100 rounded-lg flex items-center justify-center text-lg">
+                            🎈
+                        </div>
+                        <div className="flex-1">
+                            <p className="font-medium text-gray-900">{deco.name}</p>
+                            <p className="text-sm text-gray-600">Qty: {deco.quantity || 1}</p>
+                        </div>
+                        <div className="text-right">
+                            <p className="font-semibold text-gray-900">₹{deco.price * (deco.quantity || 1)}</p>
+>>>>>>> cb62fde7cbbd547a50cb56fc877bdb88ce35b283
                         </div>
                     </div>
                 ))}
 
                 {/* Empty state */}
                 {!selectedTheme && selectedCakes.length === 0 && selectedDecorations.length === 0 && (
+<<<<<<< HEAD
                     <div className="text-center py-12 text-gray-500">
                         <div className="w-16 h-16 bg-gray-100 rounded-2xl flex items-center justify-center mx-auto mb-4">
                             <ShoppingCart className="w-8 h-8 text-gray-400" />
                         </div>
                         <p className="text-lg font-medium text-gray-700">Your selections will appear here</p>
                         <p className="text-sm text-gray-500 mt-1">Start by choosing a theme above</p>
+=======
+                    <div className="text-center py-8 text-gray-500">
+                        <ShoppingCart className="w-12 h-12 mx-auto mb-3 text-gray-300" />
+                        <p>Your selections will appear here</p>
+>>>>>>> cb62fde7cbbd547a50cb56fc877bdb88ce35b283
                     </div>
                 )}
             </div>
 
             {/* Totals */}
+<<<<<<< HEAD
             <div className="bg-gradient-to-r from-gray-50 to-slate-50 rounded-2xl p-6 border border-gray-200">
                 <h4 className="font-bold text-gray-900 text-lg mb-4 flex items-center gap-2">
                     <div className="w-8 h-8 bg-gradient-to-br from-indigo-500 to-purple-600 rounded-lg flex items-center justify-center">
@@ -316,6 +389,25 @@ export default function CDLWizard() {
                         </p>
                     </div>
                 )}
+=======
+            <div className="border-t border-gray-200 pt-4 space-y-2">
+                <div className="flex justify-between text-gray-600">
+                    <span>Subtotal</span>
+                    <span>₹{totals.subtotal}</span>
+                </div>
+                {totals.totalPointsUsed > 0 && (
+                    <div className="flex justify-between text-green-600">
+                        <span>Credits Applied</span>
+                        <span>-₹{totals.totalPointsUsed}</span>
+                    </div>
+                )}
+                <div className="flex justify-between text-xl font-bold text-gray-900 pt-2 border-t border-gray-200">
+                    <span>Total</span>
+                    <span className={totals.finalAmount === 0 ? "text-green-600" : "text-purple-600"}>
+                        {totals.finalAmount === 0 ? "FREE" : `₹${totals.finalAmount}`}
+                    </span>
+                </div>
+>>>>>>> cb62fde7cbbd547a50cb56fc877bdb88ce35b283
             </div>
         </div>
     );
@@ -348,6 +440,7 @@ export default function CDLWizard() {
     }
 
     return (
+<<<<<<< HEAD
         <div className="min-h-screen bg-gradient-to-br from-slate-50 via-blue-50 to-indigo-100">
             <div className="container mx-auto px-4 py-8 max-w-6xl">
                 {/* Header */}
@@ -373,12 +466,33 @@ export default function CDLWizard() {
                             <div className="text-left">
                                 <p className="text-xs text-emerald-700 font-semibold uppercase tracking-wider">Available Credits</p>
                                 <p className="text-emerald-600 font-bold text-3xl">₹{cdlData.points.totalPoints}</p>
+=======
+        <div className="min-h-screen bg-gradient-to-br from-purple-50 via-pink-50 to-purple-100">
+            <div className="container mx-auto px-4 py-8">
+                {/* Header */}
+                <div className="text-center mb-8">
+                    <h1 className="text-3xl md:text-5xl font-bold text-gray-900 mb-3">
+                        ROSAE Theatre
+                    </h1>
+                    <p className="text-gray-600 text-lg mb-6">Customize Your Perfect Experience</p>
+                    
+                    {/* Available Credits Display */}
+                    {cdlData.points.totalPoints > 0 && (
+                        <div className="inline-flex items-center gap-3 bg-gradient-to-r from-green-100 to-green-50 border-2 border-green-200 rounded-2xl px-6 py-3 shadow-lg">
+                            <div className="w-10 h-10 rounded-full bg-green-500 flex items-center justify-center shadow-md">
+                                <IndianRupee className="w-5 h-5 text-white" />
+                            </div>
+                            <div className="text-left">
+                                <p className="text-xs text-green-700 font-medium uppercase tracking-wide">Available Credits</p>
+                                <p className="text-green-600 font-bold text-2xl">₹{cdlData.points.totalPoints}</p>
+>>>>>>> cb62fde7cbbd547a50cb56fc877bdb88ce35b283
                             </div>
                         </div>
                     )}
                 </div>
 
                 {/* Progress Steps */}
+<<<<<<< HEAD
                 <div className="flex justify-center items-center gap-4 mb-12">
                     {[
                         { num: 1, label: "Theme", icon: Sparkles },
@@ -417,6 +531,31 @@ export default function CDLWizard() {
                                 <div className={`w-12 h-1 mx-3 rounded-full transition-all duration-500 ${
                                     step.num < currentStep ? "bg-gradient-to-r from-emerald-400 to-teal-500" : "bg-gray-300"
                                 }`} />
+=======
+                <div className="flex justify-center items-center gap-3 mb-10">
+                    {[
+                        { num: 1, label: "Theme" },
+                        { num: 2, label: "Cakes" },
+                        { num: 3, label: "Decor" },
+                        { num: 4, label: "Review" },
+                        { num: 5, label: "Done" }
+                    ].map((step) => (
+                        <div key={step.num} className="flex items-center">
+                            <div className={`flex flex-col items-center ${step.num < currentStep ? "text-purple-600" : step.num === currentStep ? "text-purple-700" : "text-gray-400"}`}>
+                                <div className={`w-10 h-10 rounded-full flex items-center justify-center font-bold transition-all duration-300 ${
+                                    step.num < currentStep 
+                                        ? "bg-purple-600 text-white shadow-lg" 
+                                        : step.num === currentStep 
+                                            ? "bg-purple-100 text-purple-700 border-2 border-purple-600" 
+                                            : "bg-gray-200 text-gray-500"
+                                }`}>
+                                    {step.num < currentStep ? <Check className="w-5 h-5" /> : step.num}
+                                </div>
+                                <span className="text-xs mt-1 font-medium">{step.label}</span>
+                            </div>
+                            {step.num < 5 && (
+                                <div className={`w-8 h-0.5 mx-2 ${step.num < currentStep ? "bg-purple-600" : "bg-gray-300"}`} />
+>>>>>>> cb62fde7cbbd547a50cb56fc877bdb88ce35b283
                             )}
                         </div>
                     ))}
@@ -438,13 +577,18 @@ export default function CDLWizard() {
                                 </div>
 
                                 {/* Theme Grid */}
+<<<<<<< HEAD
                                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 md:gap-8">
+=======
+                                <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 md:gap-6">
+>>>>>>> cb62fde7cbbd547a50cb56fc877bdb88ce35b283
                                     {(cdlData.themes || []).map((theme: any) => (
                                         <div
                                             key={theme.id}
                                             onClick={() => handleThemeSelect(theme)}
                                             className="cursor-pointer group"
                                         >
+<<<<<<< HEAD
                                             <Card className={`overflow-hidden transition-all duration-500 hover:shadow-2xl hover:-translate-y-2 border-0 ${
                                                 selectedTheme?.id === theme.id
                                                     ? "ring-4 ring-indigo-300 shadow-2xl bg-gradient-to-br from-indigo-50 to-purple-50 scale-105"
@@ -495,6 +639,40 @@ export default function CDLWizard() {
                                                                     <p className="text-xs text-emerald-600 mt-1">Using ₹{theme.price} credits</p>
                                                                 )}
                                                             </div>
+=======
+                                            <Card className={`overflow-hidden transition-all duration-300 hover:shadow-xl hover:-translate-y-1 ${
+                                                selectedTheme?.id === theme.id
+                                                    ? "ring-4 ring-purple-300 shadow-2xl bg-purple-50"
+                                                    : "hover:ring-2 hover:ring-purple-200"
+                                            }`}>
+                                                <CardContent className="p-0">
+                                                    <div className="aspect-[4/3] relative overflow-hidden">
+                                                        <img
+                                                            src={theme.imageUrl}
+                                                            alt={theme.name}
+                                                            className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
+                                                            onError={(e) => {
+                                                                e.currentTarget.onerror = null;
+                                                                e.currentTarget.src = 'https://via.placeholder.com/300x225/E5E7EB/6B7280?text=' + encodeURIComponent(theme.name);
+                                                            }}
+                                                        />
+                                                        {selectedTheme?.id === theme.id && (
+                                                            <div className="absolute inset-0 bg-purple-900/20 flex items-center justify-center">
+                                                                <div className="bg-white rounded-full p-3 shadow-xl">
+                                                                    <Check className="w-6 h-6 text-purple-600" />
+                                                                </div>
+                                                            </div>
+                                                        )}
+                                                    </div>
+                                                    <div className="p-4">
+                                                        <h3 className="font-semibold text-gray-900 text-center mb-1">{theme.name}</h3>
+                                                        <p className="text-sm text-gray-600 text-center line-clamp-2">{theme.description}</p>
+                                                        <div className="mt-2 flex items-center justify-center">
+                                                            <span className="text-purple-600 font-bold">₹{theme.price}</span>
+                                                            {cdlData.points.themePoints >= theme.price && (
+                                                                <Badge className="ml-2 bg-green-100 text-green-700 border-green-200">FREE</Badge>
+                                                            )}
+>>>>>>> cb62fde7cbbd547a50cb56fc877bdb88ce35b283
                                                         </div>
                                                     </div>
                                                 </CardContent>

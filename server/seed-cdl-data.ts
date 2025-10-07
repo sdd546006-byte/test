@@ -12,7 +12,10 @@
  */
 
 import { db } from './db';
+<<<<<<< HEAD
 import { cdlThemes, cdlCakes, cdlDecorations, cdlCoupons, cdlGallery } from '../shared/cdl-schema';
+=======
+>>>>>>> cb62fde7cbbd547a50cb56fc877bdb88ce35b283
 import crypto from 'crypto';
 
 function generateId() {
@@ -59,6 +62,7 @@ export async function seedCDLData() {
     ];
 
     for (const theme of themes) {
+<<<<<<< HEAD
       await db.insert(cdlThemes).values({
         name: theme.name,
         description: theme.description,
@@ -66,6 +70,12 @@ export async function seedCDLData() {
         imageUrl: theme.imageUrl,
         isActive: true
       });
+=======
+      await db.run(`
+        INSERT INTO cdl_themes (name, description, price, image_url, is_active)
+        VALUES (?, ?, ?, ?, 1)
+      `, [theme.name, theme.description, theme.price, theme.imageUrl]);
+>>>>>>> cb62fde7cbbd547a50cb56fc877bdb88ce35b283
     }
 
     // 2. Seed Cakes
@@ -134,6 +144,7 @@ export async function seedCDLData() {
     ];
 
     for (const cake of cakes) {
+<<<<<<< HEAD
       await db.insert(cdlCakes).values({
         name: cake.name,
         description: cake.description,
@@ -141,6 +152,12 @@ export async function seedCDLData() {
         images: cake.images,
         isActive: true
       });
+=======
+      await db.run(`
+        INSERT INTO cdl_cakes (name, description, price, images, is_active)
+        VALUES (?, ?, ?, ?, 1)
+      `, [cake.name, cake.description, cake.price, cake.images]);
+>>>>>>> cb62fde7cbbd547a50cb56fc877bdb88ce35b283
     }
 
     // 3. Seed Decorations
@@ -254,6 +271,7 @@ export async function seedCDLData() {
     ];
 
     for (const deco of decorations) {
+<<<<<<< HEAD
       await db.insert(cdlDecorations).values({
         name: deco.name,
         category: deco.category,
@@ -262,6 +280,12 @@ export async function seedCDLData() {
         images: deco.images,
         isActive: true
       });
+=======
+      await db.run(`
+        INSERT INTO cdl_decorations (name, category, description, price, images, is_active)
+        VALUES (?, ?, ?, ?, ?, 1)
+      `, [deco.name, deco.category, deco.description, deco.price, deco.images]);
+>>>>>>> cb62fde7cbbd547a50cb56fc877bdb88ce35b283
     }
 
     // 4. Seed Sample Coupons
@@ -297,6 +321,7 @@ export async function seedCDLData() {
     ];
 
     for (const coupon of coupons) {
+<<<<<<< HEAD
       await db.insert(cdlCoupons).values({
         code: coupon.code,
         discountType: coupon.discountType,
@@ -307,6 +332,12 @@ export async function seedCDLData() {
         validUntil: coupon.validUntil,
         isActive: true
       });
+=======
+      await db.run(`
+        INSERT INTO cdl_coupons (code, discount_type, discount_value, min_order_amount, max_discount, valid_from, valid_until, is_active)
+        VALUES (?, ?, ?, ?, ?, ?, ?, 1)
+      `, [coupon.code, coupon.discountType, coupon.discountValue, coupon.minOrderAmount, coupon.maxDiscount, coupon.validFrom, coupon.validUntil]);
+>>>>>>> cb62fde7cbbd547a50cb56fc877bdb88ce35b283
     }
 
     // 5. Seed Sample Gallery Items
@@ -334,6 +365,7 @@ export async function seedCDLData() {
     ];
 
     for (const item of gallery) {
+<<<<<<< HEAD
       await db.insert(cdlGallery).values({
         title: item.title,
         description: item.description,
@@ -341,6 +373,12 @@ export async function seedCDLData() {
         tags: item.tags,
         isFeatured: true
       });
+=======
+      await db.run(`
+        INSERT INTO cdl_gallery (title, description, images, tags, is_featured)
+        VALUES (?, ?, ?, ?, 1)
+      `, [item.title, item.description, item.images, item.tags]);
+>>>>>>> cb62fde7cbbd547a50cb56fc877bdb88ce35b283
     }
 
     console.log('');
