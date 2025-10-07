@@ -221,35 +221,35 @@ export default function DecorationsManagement() {
 
   return (
     <Layout>
-      <div className="p-6">
-        <div className="mb-6">
-          <h1 className="text-3xl font-bold text-white">Decorations Management</h1>
-          <p className="text-gray-400 mt-2">Manage customer orders, themes, cakes, and decorations</p>
+      <div className="p-6 bg-gradient-to-br from-purple-50 to-pink-50 min-h-screen">
+        <div className="mb-8">
+          <h1 className="text-4xl font-bold text-gray-900 mb-2">Decorations Management</h1>
+          <p className="text-gray-600 text-lg">Manage customer orders, themes, cakes, and decorations</p>
         </div>
 
         <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
-          <TabsList className="bg-rosae-dark-gray border border-gray-600 mb-6">
+          <TabsList className="bg-white border border-gray-200 mb-6 shadow-md rounded-xl p-1">
             <TabsTrigger 
               value="customer-orders"
-              className="data-[state=active]:bg-rosae-red data-[state=active]:text-white"
+              className="data-[state=active]:bg-purple-600 data-[state=active]:text-white data-[state=active]:shadow-md rounded-lg px-6 py-3 transition-all duration-200 font-medium"
             >
               Customer Orders
             </TabsTrigger>
             <TabsTrigger 
               value="themes"
-              className="data-[state=active]:bg-rosae-red data-[state=active]:text-white"
+              className="data-[state=active]:bg-purple-600 data-[state=active]:text-white data-[state=active]:shadow-md rounded-lg px-6 py-3 transition-all duration-200 font-medium"
             >
               Themes
             </TabsTrigger>
             <TabsTrigger 
               value="cakes"
-              className="data-[state=active]:bg-rosae-red data-[state=active]:text-white"
+              className="data-[state=active]:bg-purple-600 data-[state=active]:text-white data-[state=active]:shadow-md rounded-lg px-6 py-3 transition-all duration-200 font-medium"
             >
               Cakes
             </TabsTrigger>
             <TabsTrigger 
               value="decorations"
-              className="data-[state=active]:bg-rosae-red data-[state=active]:text-white"
+              className="data-[state=active]:bg-purple-600 data-[state=active]:text-white data-[state=active]:shadow-md rounded-lg px-6 py-3 transition-all duration-200 font-medium"
             >
               Decorations
             </TabsTrigger>
