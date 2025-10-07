@@ -469,90 +469,129 @@ export default function CDLWizard() {
                             </div>
                         )}
 
-                {/* Step 2: Cake Selection */}
-                {currentStep === 2 && (
-                    <div className="space-y-8">
-                        <div className="text-center">
-                            <h2 className="text-2xl md:text-3xl font-bold text-gray-900 mb-2">
-                                Choose Your Cakes
-                            </h2>
-                            <p className="text-gray-600">Select one or more cakes (optional)</p>
-                            {cdlData.points.cakePoints > 0 && (
-                                <div className="inline-flex items-center gap-2 bg-green-50 border border-green-200 rounded-full px-4 py-2 mt-4">
-                                    <IndianRupee className="w-4 h-4 text-green-600" />
-                                    <span className="text-sm text-green-700">Cake Credits: <strong>₹{cdlData.points.cakePoints}</strong></span>
-                                </div>
-                            )}
-                        </div>
-
-                        <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 md:gap-8">
-                            {(cdlData.cakes || []).map((cake: any) => {
-                                const isSelected = selectedCakes.some(c => c.id === cake.id);
-                                const imageUrl = cake.imageUrl || (cake.images ? JSON.parse(cake.images)[0] : '');
-
-                                return (
-                                    <div
-                                        key={cake.id}
-                                        onClick={() => handleCakeToggle(cake)}
-                                        className="cursor-pointer group"
-                                    >
-                                        <div className={`relative rounded-3xl p-6 md:p-8 transition-all duration-300 ${
-                                            isSelected ? "bg-purple-100 shadow-xl" : "bg-gray-50 hover:bg-purple-50 hover:shadow-lg"
-                                        }`}>
-                                            <div className="aspect-square flex items-center justify-center">
-                                                {imageUrl ? (
-                                                    <img
-                                                        src={imageUrl}
-                                                        alt={cake.name}
-                                                        className="w-full h-full object-cover rounded-2xl"
-                                                        onError={(e) => {
-                                                            e.currentTarget.onerror = null;
-                                                            e.currentTarget.src = 'https://via.placeholder.com/300x300/EDE9FE/7C3AED?text=Cake';
-                                                        }}
-                                                    />
-                                                ) : (
-                                                    <div className="w-full h-full bg-purple-200 rounded-2xl flex items-center justify-center text-6xl">
-                                                        🎂
-                                                    </div>
-                                                )}
-                                            </div>
-                                            {isSelected && (
-                                                <div className="absolute inset-0 flex items-center justify-center">
-                                                    <div className="bg-white rounded-full p-4 shadow-2xl border-4 border-purple-500">
-                                                        <Check className="w-10 h-10 md:w-12 md:h-12 text-purple-600" />
-                                                    </div>
-                                                </div>
-                                            )}
+                        {/* Step 2: Cake Selection */}
+                        {currentStep === 2 && (
+                            <div className="space-y-8">
+                                <div className="text-center">
+                                    <h2 className="text-3xl font-bold text-gray-900 mb-2">
+                                        Choose Your Cakes
+                                    </h2>
+                                    <p className="text-gray-600">Select delicious cakes for your celebration</p>
+                                    {cdlData.points.cakePoints > 0 && (
+                                        <div className="inline-flex items-center gap-2 bg-gradient-to-r from-green-100 to-green-50 border border-green-200 rounded-full px-4 py-2 mt-4">
+                                            <IndianRupee className="w-4 h-4 text-green-600" />
+                                            <span className="text-sm text-green-700 font-medium">Cake Credits: <strong>₹{cdlData.points.cakePoints}</strong></span>
                                         </div>
-                                        <h3 className="text-center mt-4 text-base md:text-lg font-semibold text-gray-800">
-                                            {cake.name}
-                                        </h3>
-                                        <p className="text-center text-sm text-gray-500 mt-1 flex items-center justify-center gap-1">
-                                            <IndianRupee className="w-3 h-3" />
-                                            {cake.price}
-                                        </p>
-                                    </div>
-                                );
-                            })}
-                        </div>
+                                    )}
+                                </div>
 
-                        <div className="flex flex-col sm:flex-row gap-3 justify-between max-w-2xl mx-auto">
-                            <Button
-                                onClick={() => setCurrentStep(1)}
-                                variant="outline"
-                                className="border-2 border-gray-300 h-14 px-8 text-base"
-                            >
-                                <ChevronLeft className="w-4 h-4 mr-2" /> Back
-                            </Button>
-                            <Button
-                                onClick={() => setCurrentStep(3)}
-                                className="bg-purple-600 hover:bg-purple-700 text-white h-14 px-8 text-base"
-                            >
-                                Continue <ChevronRight className="w-4 h-4 ml-2" />
-                            </Button>
-                        </div>
-                    </div>
-                )}
+                                <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 md:gap-6">
+                                    {(cdlData.cakes || []).map((cake: any) => {
+                                        const isSelected = selectedCakes.some(c => c.id === cake.id);
+                                        const selectedCake = selectedCakes.find(c => c.id === cake.id);
+                                        const imageUrl = cake.imageUrl || (cake.images ? JSON.parse(cake.images)[0] : '');
+
+                                        return (
+                                            <Card key={cake.id} className={`overflow-hidden transition-all duration-300 hover:shadow-xl hover:-translate-y-1 ${
+                                                isSelected ? "ring-4 ring-amber-300 shadow-2xl bg-amber-50" : "hover:ring-2 hover:ring-amber-200"
+                                            }`}>
+                                                <CardContent className="p-0">
+                                                    <div 
+                                                        className="aspect-[4/3] relative overflow-hidden cursor-pointer"
+                                                        onClick={() => handleCakeToggle(cake)}
+                                                    >
+                                                        {imageUrl ? (
+                                                            <img
+                                                                src={imageUrl}
+                                                                alt={cake.name}
+                                                                className="w-full h-full object-cover transition-transform duration-300 hover:scale-105"
+                                                                onError={(e) => {
+                                                                    e.currentTarget.onerror = null;
+                                                                    e.currentTarget.src = 'https://via.placeholder.com/300x225/FEF3C7/D97706?text=' + encodeURIComponent('🎂 ' + cake.name);
+                                                                }}
+                                                            />
+                                                        ) : (
+                                                            <div className="w-full h-full bg-gradient-to-br from-amber-100 to-orange-100 flex items-center justify-center text-5xl">
+                                                                🎂
+                                                            </div>
+                                                        )}
+                                                        {isSelected && (
+                                                            <div className="absolute inset-0 bg-amber-900/20 flex items-center justify-center">
+                                                                <div className="bg-white rounded-full p-3 shadow-xl">
+                                                                    <Check className="w-6 h-6 text-amber-600" />
+                                                                </div>
+                                                            </div>
+                                                        )}
+                                                    </div>
+                                                    <div className="p-4">
+                                                        <h3 className="font-semibold text-gray-900 text-center mb-1">{cake.name}</h3>
+                                                        <p className="text-sm text-gray-600 text-center line-clamp-2 mb-2">{cake.description}</p>
+                                                        
+                                                        <div className="flex items-center justify-between">
+                                                            <span className="text-amber-600 font-bold">₹{cake.price}</span>
+                                                            {isSelected ? (
+                                                                <div className="flex items-center gap-2">
+                                                                    <Button
+                                                                        size="sm"
+                                                                        variant="outline"
+                                                                        onClick={(e) => {
+                                                                            e.stopPropagation();
+                                                                            updateCakeQuantity(cake.id, -1);
+                                                                        }}
+                                                                        className="h-8 w-8 p-0 border-amber-300 hover:bg-amber-100"
+                                                                    >
+                                                                        <Minus className="w-4 h-4" />
+                                                                    </Button>
+                                                                    <span className="font-semibold min-w-[2rem] text-center">{selectedCake?.quantity || 1}</span>
+                                                                    <Button
+                                                                        size="sm"
+                                                                        variant="outline"
+                                                                        onClick={(e) => {
+                                                                            e.stopPropagation();
+                                                                            updateCakeQuantity(cake.id, 1);
+                                                                        }}
+                                                                        className="h-8 w-8 p-0 border-amber-300 hover:bg-amber-100"
+                                                                    >
+                                                                        <Plus className="w-4 h-4" />
+                                                                    </Button>
+                                                                </div>
+                                                            ) : (
+                                                                <Button
+                                                                    size="sm"
+                                                                    onClick={(e) => {
+                                                                        e.stopPropagation();
+                                                                        handleCakeToggle(cake);
+                                                                    }}
+                                                                    className="bg-amber-600 hover:bg-amber-700 text-white"
+                                                                >
+                                                                    Add
+                                                                </Button>
+                                                            )}
+                                                        </div>
+                                                    </div>
+                                                </CardContent>
+                                            </Card>
+                                        );
+                                    })}
+                                </div>
+
+                                <div className="flex flex-col sm:flex-row gap-3 justify-between max-w-2xl mx-auto">
+                                    <Button
+                                        onClick={() => setCurrentStep(1)}
+                                        variant="outline"
+                                        className="border-2 border-gray-300 hover:bg-gray-50 h-12 px-8"
+                                    >
+                                        <ChevronLeft className="w-4 h-4 mr-2" /> Back
+                                    </Button>
+                                    <Button
+                                        onClick={() => setCurrentStep(3)}
+                                        className="bg-gradient-to-r from-purple-600 to-purple-700 hover:from-purple-700 hover:to-purple-800 text-white h-12 px-8"
+                                    >
+                                        Continue to Decorations <ChevronRight className="w-4 h-4 ml-2" />
+                                    </Button>
+                                </div>
+                            </div>
+                        )}
 
                 {/* Step 3: Decorations */}
                 {currentStep === 3 && (
