@@ -117,7 +117,7 @@ export default function ReschedulePage() {
   });
 
   // Fetch reschedules with filters and pagination
-  const { data: rescheduleData, refetch: refetchReschedules, isFetching: isFetchingReschedules } = useQuery({
+  const { data: rescheduleData, refetch: refetchReschedules, isFetching: isFetchingReschedules, isError: rescheduleError, error: rescheduleErrorDetails } = useQuery({
     queryKey: ["/api/reschedules", rescheduleFilterStart, rescheduleFilterEnd, rescheduleFilterPhone, currentPage, pageSize],
     queryFn: async () => {
       const params = new URLSearchParams();
@@ -126,9 +126,14 @@ export default function ReschedulePage() {
       if (rescheduleFilterPhone) params.append("phone", rescheduleFilterPhone);
       params.append("page", currentPage.toString());
       params.append("pageSize", pageSize.toString());
-      const res = await apiRequest("GET", `/api/reschedules?${params.toString()}`);
-      const json = await res.json();
-      return json;
+      try {
+        const res = await apiRequest("GET", `/api/reschedules?${params.toString()}`);
+        const json = await res.json();
+        return json;
+      } catch (error) {
+        console.error("Error fetching reschedules:", error);
+        throw error;
+      }
     },
     staleTime: 60 * 1000,
   });
@@ -335,35 +340,57 @@ export default function ReschedulePage() {
             </div>
 
             <div className="overflow-auto max-h-64 border border-gray-700 rounded">
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Customer Name</TableHead>
-                    <TableHead>Old Date & Time</TableHead>
-                    <TableHead>New Date & Time</TableHead>
-                    <TableHead>Reason</TableHead>
-                    <TableHead>Phone</TableHead>
-                    <TableHead>Created At</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {reschedules.map((r: any) => (
-                    <TableRow key={r.id}>
-                      <TableCell>{r.customer_name || r.customerName || "Unknown"}</TableCell>
-                      <TableCell>
-                        {r.old_date || r.oldDate} {r.old_time_slot || r.oldTimeSlot}
-                      </TableCell>
-                      <TableCell>
-                        {r.new_date || r.newDate} {r.new_time_slot || r.newTimeSlot}
-                      </TableCell>
-                      <TableCell>{r.reason}</TableCell>
-                      <TableCell>{r.customer_phone || r.customerPhone || "-"}</TableCell>
-                      <TableCell>{new Date(r.created_at || r.createdAt).toLocaleString()}</TableCell>
+              {rescheduleError ? (
+                <div className="p-4 text-center text-red-400">
+                  Error loading reschedule records: {rescheduleErrorDetails?.message || "Failed to fetch reschedules"}
+                </div>
+              ) : isFetchingReschedules ? (
+                <div className="p-4 text-center text-gray-400">Loading reschedule records...</div>
+              ) : reschedules.length === 0 ? (
+                <div className="p-4 text-center text-gray-400">No reschedule records found</div>
+              ) : (
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Customer Name</TableHead>
+                      <TableHead>Old Date & Time</TableHead>
+                      <TableHead>New Date & Time</TableHead>
+                      <TableHead>Reason</TableHead>
+                      <TableHead>Phone</TableHead>
+                      <TableHead>Created At</TableHead>
                     </TableRow>
-                  ))}
+                  </TableHeader>
+                  <TableBody>
+                  {reschedules.length > 0 ? (
+                    reschedules.map((r: any) => (
+                      <TableRow key={r.id}>
+                        <TableCell>{r.customer_name || r.customerName || "Unknown"}</TableCell>
+                        <TableCell>
+                          {r.old_date || r.oldDate} {r.old_time_slot || r.oldTimeSlot}
+                        </TableCell>
+                        <TableCell>
+                          {r.new_date || r.newDate} {r.new_time_slot || r.newTimeSlot}
+                        </TableCell>
+                        <TableCell>{r.reason}</TableCell>
+                        <TableCell>{r.customer_phone || r.customerPhone || "-"}</TableCell>
+                        <TableCell>{new Date(r.created_at || r.createdAt).toLocaleString()}</TableCell>
+                      </TableRow>
+                    ))
+                  ) : (
+                    <TableRow>
+                      <TableCell colSpan={6} className="text-center py-6">
+                        <div className="flex flex-col items-center justify-center space-y-2">
+                          <p className="text-muted-foreground">No reschedule records found</p>
+                        </div>
+                      </TableCell>
+                    </TableRow>
+                  )}
                 </TableBody>
-              </Table>
+                </Table>
+              )}
             </div>
+
+
 
             {/* Pagination Controls */}
             {pagination && pagination.totalPages > 1 && (

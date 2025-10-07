@@ -353,18 +353,7 @@ export default function Tasks() {
             </SelectContent>
           </Select>
 
-          <Select value={assignedFilter} onValueChange={(value) => value ? setAssignedFilter(value) : setAssignedFilter("")}>
-            <SelectTrigger className="bg-gray-800 border-gray-600 text-white">
-              <SelectValue placeholder="Filter by assigned" />
-            </SelectTrigger>
-            <SelectContent>
-              {usersData?.users?.map((u: any) => (
-                <SelectItem key={u.id} value={u.id}>
-                  {u.firstName} {u.lastName}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+          {/* Assigned filter removed as requested */}
 
           {(statusFilter || assignedFilter || searchFilter) && (
             <Button
@@ -384,7 +373,7 @@ export default function Tasks() {
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
           {/* Calendar View */}
           <div className="lg:col-span-2">
-            <Card className="bg-rosae-dark-gray border-gray-600">
+            <Card className="bg-rosae-dark-gray border-gray-600 h-full h-full h-full">
               <CardHeader className="pb-3">
                 <CardTitle className="text-white flex items-center gap-2 text-lg">
                   <CalendarIcon className="w-5 h-5" />
@@ -441,7 +430,7 @@ export default function Tasks() {
 
           {/* Task List for Selected Date */}
           <div>
-            <Card className="bg-rosae-dark-gray border-gray-600">
+            <Card className="bg-rosae-dark-gray border-gray-600 h-full h-full">
               <CardHeader className="pb-3">
                 <CardTitle className="text-white text-base">
                   {format(selectedDate, "MMM dd, yyyy")}
@@ -541,7 +530,7 @@ export default function Tasks() {
         </div>
 
         {/* My Tasks Section */}
-        <Card className="bg-rosae-dark-gray border-gray-600 mt-4">
+        <Card className="bg-rosae-dark-gray border-gray-600 h-full h-full mt-4">
           <CardHeader className="pb-3">
             <CardTitle className="text-white flex items-center gap-2">
               <Users className="w-5 h-5" />
@@ -580,7 +569,7 @@ export default function Tasks() {
 
         {/* Add Task Modal */}
         <Dialog open={isAddModalOpen} onOpenChange={setIsAddModalOpen}>
-          <DialogContent className="bg-rosae-dark-gray border-gray-600 text-white max-w-md max-h-[90vh] overflow-y-auto">
+          <DialogContent className="bg-rosae-dark-gray border-gray-600 h-full h-full text-white max-w-md max-h-[90vh] overflow-y-auto">
             <DialogHeader>
               <DialogTitle>Add Task</DialogTitle>
               <DialogDescription className="text-gray-400">
@@ -624,18 +613,18 @@ export default function Tasks() {
               </div>
 
               <div>
-                <Label htmlFor="assignedUsers">Assigned Users</Label>
+                <Label htmlFor="assignedUsers">Assigned Employee</Label>
                 <Select
                   value={newTask.assignedUsers}
                   onValueChange={(value) => setNewTask({ ...newTask, assignedUsers: value })}
                 >
                   <SelectTrigger className="bg-gray-800 border-gray-600 text-white mt-1">
-                    <SelectValue placeholder="Select users" />
+                    <SelectValue placeholder="Select employee" />
                   </SelectTrigger>
                   <SelectContent>
                     {usersData?.users?.map((u: any) => (
                       <SelectItem key={u.id} value={u.id}>
-                        {u.firstName} {u.lastName}
+                        {u.first_name} {u.last_name}
                       </SelectItem>
                     ))}
                   </SelectContent>
@@ -696,7 +685,7 @@ export default function Tasks() {
 
         {/* Edit Task Modal */}
         <Dialog open={isEditModalOpen} onOpenChange={setIsEditModalOpen}>
-          <DialogContent className="bg-rosae-dark-gray border-gray-600 text-white max-w-md max-h-[90vh] overflow-y-auto">
+          <DialogContent className="bg-rosae-dark-gray border-gray-600 h-full h-full text-white max-w-md max-h-[90vh] overflow-y-auto">
             <DialogHeader>
               <DialogTitle>Edit Task</DialogTitle>
               <DialogDescription className="text-gray-400">
@@ -749,7 +738,7 @@ export default function Tasks() {
                   <SelectContent>
                     {usersData?.users?.map((u: any) => (
                       <SelectItem key={u.id} value={u.id}>
-                        {u.firstName} {u.lastName}
+                        {u.first_name} {u.last_name}
                       </SelectItem>
                     ))}
                   </SelectContent>

@@ -1,6 +1,9 @@
 import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
+import fs from "fs";
+import path from "path";
+import archiver from "archiver";
 import { isAuthenticated } from "./devAuth";
 import { db } from "./db";
 import { eq, and, or, like, desc, sql } from "drizzle-orm";
@@ -23,6 +26,12 @@ import {
 import session from "express-session";
 import bcrypt from "bcryptjs";
 // Google Calendar integration removed for production deployment
+
+// CDL Feature Routes
+import { registerCDLRoutes } from "./cdl-routes";
+import { registerCDLPublicRoutes } from "./cdl-public-routes";
+import { registerCDLImageRoutes } from "./cdl-image-routes";
+import { registerCDLCouponRoutes } from "./cdl-coupon-routes";
 
 // Receiver: Google Calendar push or custom webhook to create bookings
 // POST /api/webhooks/booking { title, startTime, endTime, theatreName?, guests?, customerName?, phoneNumber? }
@@ -201,14 +210,26 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const pageNum = parseInt(page as string, 10) || 1;
       const pageSizeNum = parseInt(pageSize as string, 10) || 10;
 
+      console.log('Fetching reschedules with filters:', filters, 'page:', pageNum, 'pageSize:', pageSizeNum);
+
       // Get reschedules with filters and pagination
       const result = await storage.getReschedules(filters, pageNum, pageSizeNum);
+      
+      console.log('Reschedules found:', result.reschedules.length);
 
       // Enrich with customer information
       const enrichedReschedules = await Promise.all(
         result.reschedules.map(async (r: any) => {
           try {
             const booking = await storage.getBookingById(r.bookingId || r.booking_id);
+            if (!booking) {
+              console.log('Booking not found for reschedule:', r.bookingId || r.booking_id);
+              return {
+                ...r,
+                customer_name: 'Unknown',
+                customer_phone: '-',
+              };
+            }
             return {
               ...r,
               customer_name: booking?.customerName || booking?.customer_name,
@@ -216,7 +237,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
             };
           } catch (error) {
             console.error('Error fetching booking for reschedule:', error);
-            return r;
+            return {
+              ...r,
+              customer_name: 'Error',
+              customer_phone: '-',
+            };
           }
         })
       );
@@ -227,10 +252,44 @@ export async function registerRoutes(app: Express): Promise<Server> {
       });
     } catch (error) {
       console.error('Error fetching reschedules:', error);
-      res.status(500).json({ message: 'Failed to fetch reschedules' });
+      res.status(500).json({ message: 'Failed to fetch reschedules', error: error.message });
     }
   });
 
+  // Create a test reschedule record for debugging purposes
+  app.get('/api/create-test-reschedule', isAuthenticated, async (req: any, res) => {
+    try {
+      // Get the most recent booking to use as a reference
+      const recentBookings = await storage.getAllBookings(1, 1);
+      
+      if (!recentBookings || !recentBookings.bookings || recentBookings.bookings.length === 0) {
+        return res.status(404).json({ message: 'No bookings found to create test reschedule' });
+      }
+      
+      const booking = recentBookings.bookings[0];
+      console.log('Creating test reschedule for booking:', booking.id);
+      
+      // Create a test reschedule record
+      const testReschedule = await storage.createReschedule({
+        bookingId: booking.id,
+        oldDate: booking.bookingDate,
+        oldTimeSlot: booking.timeSlot,
+        newDate: new Date().toISOString().split('T')[0], // Today's date
+        newTimeSlot: '18:00',
+        reason: 'Test reschedule record',
+        createdBy: req.user.id
+      });
+      
+      res.json({
+        message: 'Test reschedule created successfully',
+        reschedule: testReschedule
+      });
+    } catch (error) {
+      console.error('Error creating test reschedule:', error);
+      res.status(500).json({ message: 'Failed to create test reschedule', error: error.message });
+    }
+  });
+  
   app.post('/api/reschedules', isAuthenticated, async (req: any, res) => {
     try {
       const userId = req.user.claims.sub;
@@ -1178,6 +1237,221 @@ export async function registerRoutes(app: Express): Promise<Server> {
     } catch (error) {
       console.error('Error searching bookings by phone:', error);
       res.status(500).json({ message: 'Failed to search bookings' });
+    }
+  });
+
+  // -------------------- PAYROLL ROUTES --------------------
+  // Settings
+  app.get('/api/payroll/settings', isAuthenticated, async (req: any, res) => {
+    try {
+      const employeeId = (req.query.employeeId as string) || undefined;
+      const s = await storage.getEffectivePayrollSettings(employeeId);
+      res.json(s || {});
+    } catch (e: any) {
+      res.status(500).json({ message: e.message || 'Failed to fetch settings' });
+    }
+  });
+  app.post('/api/payroll/settings', isAuthenticated, async (req: any, res) => {
+    try {
+      const dbUser = await storage.getUser(req.user.claims.sub);
+      if ((dbUser?.role || 'employee') !== 'admin') return res.status(403).json({ message: 'Admins only' });
+      const body = req.body || {};
+      if (body.employeeId) {
+        const saved = await storage.upsertEmployeePayrollSettings(body, req.user.claims.sub);
+        return res.json(saved);
+      }
+      const saved = await storage.upsertPayrollSettings(body, req.user.claims.sub);
+      res.json(saved);
+    } catch (e: any) {
+      res.status(500).json({ message: e.message || 'Failed to update settings' });
+    }
+  });
+
+  // Employee Profiles
+  app.get('/api/payroll/employees', isAuthenticated, async (_req: any, res) => {
+    try { res.json(await storage.listEmployeeProfiles()); } catch (e: any) { res.status(500).json({ message: e.message }); }
+  });
+  app.post('/api/payroll/employees', isAuthenticated, async (req: any, res) => {
+    try {
+      const user = req.user; const dbUser = await storage.getUser(user.claims.sub);
+      if ((dbUser?.role || 'employee') !== 'admin') return res.status(403).json({ message: 'Admins only' });
+      const saved = await storage.upsertEmployeeProfile(req.body || {});
+      res.json(saved);
+    } catch (e: any) { res.status(500).json({ message: e.message }); }
+  });
+
+  // Commissions
+  app.get('/api/payroll/commissions', isAuthenticated, async (req: any, res) => {
+    try {
+      const requester = await storage.getUser(req.user.claims.sub);
+      const employeeId = (requester?.role === 'admin' ? (req.query.employeeId as string) : req.user.claims.sub) || req.user.claims.sub;
+      const month = (req.query.month as string) || undefined;
+      const rows = await storage.listCommissions(employeeId, month);
+      res.json(rows);
+    } catch (e: any) { res.status(500).json({ message: e.message }); }
+  });
+  app.post('/api/payroll/commissions', isAuthenticated, async (req: any, res) => {
+    try {
+      const requester = await storage.getUser(req.user.claims.sub);
+      if ((requester?.role || 'employee') !== 'admin') return res.status(403).json({ message: 'Admins only' });
+      const body = req.body || {};
+      const saved = await storage.addCommission({ employeeId: body.employeeId, month: body.month, amount: Number(body.amount||0), description: body.description, date: body.date || new Date().toISOString().slice(0,10), type: 'manual' });
+      res.status(201).json(saved);
+    } catch (e: any) { res.status(500).json({ message: e.message }); }
+  });
+  app.get('/api/payroll/commission-rules', isAuthenticated, async (req: any, res) => {
+    try {
+      const employeeId = (req.query.employeeId as string) || req.user.claims.sub;
+      const requester = await storage.getUser(req.user.claims.sub);
+      if (employeeId !== req.user.claims.sub && (requester?.role || 'employee') !== 'admin') return res.status(403).json({ message: 'Forbidden' });
+      res.json(await storage.listCommissionRules(employeeId));
+    } catch (e: any) { res.status(500).json({ message: e.message }); }
+  });
+  app.post('/api/payroll/commission-rules', isAuthenticated, async (req: any, res) => {
+    try {
+      const requester = await storage.getUser(req.user.claims.sub);
+      if ((requester?.role || 'employee') !== 'admin') return res.status(403).json({ message: 'Admins only' });
+      res.status(201).json(await storage.addCommissionRule(req.body));
+    } catch (e: any) { res.status(500).json({ message: e.message }); }
+  });
+
+  // Overtime
+  app.get('/api/payroll/overtime', isAuthenticated, async (req: any, res) => {
+    try {
+      const requester = await storage.getUser(req.user.claims.sub);
+      const employeeId = (requester?.role === 'admin' ? (req.query.employeeId as string) : req.user.claims.sub) || req.user.claims.sub;
+      const month = (req.query.month as string) || undefined;
+      const status = (req.query.status as string) || undefined;
+      res.json(await storage.listOvertimeRequests({ employeeId, month, status }));
+    } catch (e: any) { res.status(500).json({ message: e.message }); }
+  });
+  app.post('/api/payroll/overtime', isAuthenticated, async (req: any, res) => {
+    try {
+      const body = req.body || {};
+      const saved = await storage.submitOvertimeRequest({ employeeId: req.user.claims.sub, month: body.month, hours: Number(body.hours||0), reason: body.reason });
+      res.status(201).json(saved);
+    } catch (e: any) { res.status(400).json({ message: e.message }); }
+  });
+  app.patch('/api/payroll/overtime/:id/approve', isAuthenticated, async (req: any, res) => {
+    try { const requester = await storage.getUser(req.user.claims.sub); if ((requester?.role||'employee')!=='admin') return res.status(403).json({ message: 'Admins only' }); res.json(await storage.approveOvertimeRequest(req.params.id, req.user.claims.sub)); } catch (e: any) { res.status(500).json({ message: e.message }); }
+  });
+  app.patch('/api/payroll/overtime/:id/reject', isAuthenticated, async (req: any, res) => {
+    try { const requester = await storage.getUser(req.user.claims.sub); if ((requester?.role||'employee')!=='admin') return res.status(403).json({ message: 'Admins only' }); res.json(await storage.rejectOvertimeRequest(req.params.id, req.user.claims.sub, req.body?.reason)); } catch (e: any) { res.status(500).json({ message: e.message }); }
+  });
+
+  // Monthly adjustments
+  app.get('/api/payroll/monthly-adjustments', isAuthenticated, async (req: any, res) => {
+    try {
+      const requester = await storage.getUser(req.user.claims.sub);
+      if ((requester?.role || 'employee') !== 'admin') return res.status(403).json({ message: 'Admins only' });
+      const employeeId = String(req.query.employeeId || '');
+      const month = String(req.query.month || '');
+      if (!employeeId || !/^\d{4}-\d{2}$/.test(month)) return res.status(400).json({ message: 'employeeId and month are required' });
+      const row = await storage.getMonthlyAdjustment(employeeId, month);
+      res.json(row || { employeeId, month, overtimeAllowance: 0 });
+    } catch (e: any) { res.status(500).json({ message: e.message }); }
+  });
+  app.post('/api/payroll/monthly-adjustments', isAuthenticated, async (req: any, res) => {
+    try {
+      const requester = await storage.getUser(req.user.claims.sub);
+      if ((requester?.role || 'employee') !== 'admin') return res.status(403).json({ message: 'Admins only' });
+      const { employeeId, month, overtimeAllowance, leavesDays, lopDays, basicAmount, commissionAmount } = req.body || {};
+      if (!employeeId || !/^\d{4}-\d{2}$/.test(month)) return res.status(400).json({ message: 'employeeId and month are required' });
+      const saved = await storage.upsertMonthlyAdjustment({ employeeId, month, overtimeAllowance: Number(overtimeAllowance || 0), leavesDays: Number(leavesDays||0), lopDays: Number(lopDays||0), basicAmount: Number(basicAmount||0), commissionAmount: Number(commissionAmount||0) });
+      res.json(saved);
+    } catch (e: any) { res.status(500).json({ message: e.message }); }
+  });
+
+  // Payslips
+  app.get('/api/payroll/payslips', isAuthenticated, async (req: any, res) => {
+    try {
+      const requester = await storage.getUser(req.user.claims.sub);
+      const employeeId = (requester?.role === 'admin' ? (req.query.employeeId as string) : req.user.claims.sub) || req.user.claims.sub;
+      const month = (req.query.month as string) || undefined;
+      res.json(await storage.listPayslips({ employeeId, month }));
+    } catch (e: any) { res.status(500).json({ message: e.message }); }
+  });
+  app.post('/api/payroll/payslips/generate', isAuthenticated, async (req: any, res) => {
+    try {
+      const requester = await storage.getUser(req.user.claims.sub);
+      if ((requester?.role || 'employee') !== 'admin') return res.status(403).json({ message: 'Admins only' });
+      const { employeeId, month, leaves, lopDays } = req.body || {};
+      if (!month) return res.status(400).json({ message: 'month is required' });
+      const { generatePayslipForEmployeeMonth } = await import('./payslip');
+      if (employeeId) {
+        const out = await generatePayslipForEmployeeMonth({ employeeId, month, createdBy: req.user.claims.sub, skipPdf: true, leaves: Number(leaves||0), lopDays: Number(lopDays||0) });
+        return res.json(out);
+      }
+      // bulk for all active profiles
+      const profiles = await storage.listEmployeeProfiles();
+      const results: any[] = [];
+      for (const p of profiles as any[]) {
+        try {
+          const r = await generatePayslipForEmployeeMonth({ employeeId: p.userId, month, createdBy: req.user.claims.sub, skipPdf: true });
+          results.push({ employeeId: p.userId, ok: true, id: (r as any).id });
+        } catch (e: any) {
+          results.push({ employeeId: p.userId, ok: false, error: e?.message || 'failed' });
+        }
+      }
+      res.json({ ok: true, results });
+    } catch (e: any) { res.status(500).json({ message: e.message }); }
+  });
+  app.get('/api/payroll/payslips/:id/download', isAuthenticated, async (req: any, res) => {
+    try {
+      const row = await storage.getPayslipById(req.params.id);
+      if (!row) return res.status(404).json({ message: 'Not found' });
+      const requester = await storage.getUser(req.user.claims.sub);
+      if ((requester?.role || 'employee') !== 'admin' && (row as any).employeeId !== req.user.claims.sub) {
+        return res.status(403).json({ message: 'Forbidden' });
+      }
+      const { generatePayslipPdfBuffer } = await import('./payslip');
+      const { filename, buffer } = await generatePayslipPdfBuffer(req.params.id);
+      await storage.recordPayslipDownload(req.params.id, req.user.claims.sub);
+      res.setHeader('Content-Type', 'application/pdf');
+      res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+      res.send(buffer);
+    } catch (e: any) { res.status(e.status || 500).json({ message: e.message }); }
+  });
+
+  // Bulk ZIP download for monthly payslips (admin only)
+  app.get('/api/payroll/payslips/zip', isAuthenticated, async (req: any, res) => {
+    try {
+      const requester = await storage.getUser(req.user.claims.sub);
+      if ((requester?.role || 'employee') !== 'admin') return res.status(403).json({ message: 'Admins only' });
+      const month = String(req.query.month || '').trim();
+      if (!/^\d{4}-\d{2}$/.test(month)) return res.status(400).json({ message: 'month (YYYY-MM) is required' });
+
+      const baseDir = path.resolve(process.cwd(), 'uploads', 'payslips');
+      // Stream zip
+      res.setHeader('Content-Type', 'application/zip');
+      res.setHeader('Content-Disposition', `attachment; filename="payslips-${month}.zip"`);
+      const archive = archiver('zip', { zlib: { level: 9 } });
+      archive.on('error', (err) => { try { res.status(500).end(); } catch {} });
+      archive.pipe(res);
+
+      // Include all employee subdirs that have this month
+      const listEmployees = fs.existsSync(baseDir) ? fs.readdirSync(baseDir) : [];
+      let added = 0;
+      for (const emp of listEmployees) {
+        const empDir = path.join(baseDir, emp);
+        try {
+          const files = fs.readdirSync(empDir).filter(f => f.startsWith(`${month}-v`) && f.endsWith('.pdf'));
+          for (const file of files) {
+            const full = path.join(empDir, file);
+            archive.file(full, { name: `${emp}/${file}` });
+            added++;
+          }
+        } catch {}
+      }
+
+      if (added === 0) {
+        // finalize empty archive gracefully
+        archive.append('No payslips found for this month', { name: 'README.txt' });
+      }
+      await archive.finalize();
+    } catch (e: any) {
+      console.error('zip error', e);
+      try { res.status(500).json({ message: e.message || 'Failed to generate ZIP' }); } catch {}
     }
   });
 
@@ -3860,6 +4134,16 @@ export async function registerRoutes(app: Express): Promise<Server> {
       return res.status(500).json({ message: "Failed to fetch users" });
     }
   });
+
+  // ========================================
+  // CDL Feature Routes Registration
+  // ========================================
+  console.log("Registering CDL feature routes...");
+  registerCDLRoutes(app);
+  registerCDLPublicRoutes(app);
+  registerCDLImageRoutes(app);
+  registerCDLCouponRoutes(app);
+  console.log("✅ CDL routes registered");
 
   const server = createServer(app);
   return server;

@@ -88,10 +88,15 @@ export function BookingModal({ isOpen, onClose, onSuccess }: BookingModalProps) 
       });
       // Reset session timer start to now to reflect fresh login activity (optional UX)
       try { localStorage.setItem("loginStart", Date.now().toString()); } catch {}
-      queryClient.invalidateQueries({ queryKey: ["/api/bookings"] });
-      queryClient.invalidateQueries({ queryKey: ["/api/analytics/daily-revenue"] });
-      queryClient.invalidateQueries({ queryKey: ["/api/analytics/payment-methods"] });
-      queryClient.invalidateQueries({ queryKey: ["/api/analytics/time-slots"] });
+      
+      // Invalidate queries with normalized keys
+      queryClient.invalidateQueries({ queryKey: ["bookings"] });
+      queryClient.invalidateQueries({ queryKey: ["analytics"] });
+      queryClient.invalidateQueries({ queryKey: ["revenue"] });
+      
+      // Emit event for dashboard to listen
+      window.dispatchEvent(new Event("bookings:changed"));
+      
       form.reset();
       onSuccess?.();
       onClose();

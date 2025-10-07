@@ -64,6 +64,15 @@ app.use((req, res, next) => {
 (async () => {
   // Initialize SQLite database
   initializeDatabase();
+
+  // Ensure uploads/payslips directory exists
+  try {
+    const uploadsDir = path.resolve(process.cwd(), 'uploads', 'payslips');
+    await fs.promises.mkdir(uploadsDir, { recursive: true });
+    console.log(`[startup] Ensured payslips dir: ${uploadsDir}`);
+  } catch (e) {
+    console.warn('[startup] Failed to ensure uploads/payslips directory', e);
+  }
   
   // Initialize Google tokens from environment if available
   try { 
@@ -102,8 +111,7 @@ app.use((req, res, next) => {
   const port = parseInt(process.env.PORT || '5000', 10);
   server.listen({
     port,
-    host: "0.0.0.0",
-    reusePort: true,
+    host: "127.0.0.1",
   }, () => {
     log(`serving on port ${port}`);
   });

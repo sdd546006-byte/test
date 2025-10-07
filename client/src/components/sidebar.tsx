@@ -23,7 +23,9 @@ import {
   UserCheck,
   CalendarDays,
   Bell,
-  CheckCircle
+  CheckCircle,
+  FileText,
+  Cake
 } from "lucide-react";
 
 const navigationItems = [
@@ -44,12 +46,14 @@ const navigationItems = [
   { name: "Refunds", href: "/refunds", icon: Wallet },
   { name: "Reschedule", href: "/reschedule", icon: Calendar },
   { name: "Leave Management", href: "/leave-management", icon: Calendar },
+  { name: "Decorations", href: "/decorations", icon: Cake },
 ];
 
 const adminOnlyItems = [
   { name: "Ad Spend", href: "/ad-spend", icon: Target },
   { name: "Ad Analytics", href: "/ad-analytics", icon: TrendingUp },
   { name: "User Management", href: "/user-management", icon: Users },
+  { name: "Payroll", href: "/payroll", icon: IndianRupee },
 ];
 
 const adminNavigationItems = [
@@ -180,6 +184,20 @@ export function Sidebar() {
         {/* Admin and Employee navigation */}
         {user && (user.role === 'admin' || user.role === 'employee') && (
           <div className="mt-6 border-t border-gray-600 pt-6">
+            {/* Employee item: My Payslips */}
+            {user.role !== 'admin' && (
+              <a
+                href="/my-payslips"
+                className={cn(
+                  "flex items-center px-6 py-3 text-gray-300 hover:text-white hover:bg-gray-700 transition-colors",
+                  location === '/my-payslips' && "text-white bg-rosae-red/20 border-r-4 border-rosae-red"
+                )}
+                data-testid="nav-my-payslips"
+              >
+                <FileText className="mr-3 w-5 h-5" />
+                My Payslips
+              </a>
+            )}
             {/* Show admin-only items only for admins */}
             {user.role === 'admin' && adminOnlyItems.map((item) => {
               const Icon = item.icon;

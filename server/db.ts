@@ -105,9 +105,184 @@ export function initializeDatabase() {
        password_hash TEXT,
        role TEXT DEFAULT 'user',
        created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-       updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
-     );
+      updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+    );
 
+    -- PAYROLL TABLES
+    CREATE TABLE IF NOT EXISTS employee_profiles (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL,
+      designation TEXT,
+      role_title TEXT,
+      doj TEXT,
+      ctc_annual REAL NOT NULL DEFAULT 0,
+      pan TEXT,
+      uan TEXT,
+      pf_number TEXT,
+      bank_account_name TEXT,
+      bank_account_number TEXT,
+      ifsc TEXT,
+      bank_name TEXT,
+      branch TEXT,
+      documents_json TEXT,
+      active INTEGER NOT NULL DEFAULT 1,
+      created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+      updated_at TEXT DEFAULT CURRENT_TIMESTAMP,
+      FOREIGN KEY (user_id) REFERENCES users(id)
+    );
+
+    CREATE TABLE IF NOT EXISTS payroll_settings (
+      id TEXT PRIMARY KEY,
+      basic_percent REAL NOT NULL DEFAULT 40,
+      hra_percent REAL NOT NULL DEFAULT 20,
+      allowance_percent REAL NOT NULL DEFAULT 35,
+      lta_percent REAL NOT NULL DEFAULT 5,
+      pf_percent REAL NOT NULL DEFAULT 12,
+      professional_tax_amount REAL NOT NULL DEFAULT 200,
+      rounding_mode TEXT NOT NULL DEFAULT 'nearest',
+      rounding_to INTEGER NOT NULL DEFAULT 1,
+      ot_rate_per_hour REAL NOT NULL DEFAULT 100,
+      ot_rate_per_half_hour REAL NOT NULL DEFAULT 60,
+      ot_daily_cap REAL DEFAULT 0,
+      ot_monthly_cap REAL DEFAULT 0,
+      is_active INTEGER NOT NULL DEFAULT 1,
+      created_by TEXT,
+      updated_by TEXT,
+      created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+      updated_at TEXT DEFAULT CURRENT_TIMESTAMP,
+      FOREIGN KEY (created_by) REFERENCES users(id),
+      FOREIGN KEY (updated_by) REFERENCES users(id)
+    );
+
+    CREATE TABLE IF NOT EXISTS commission_rules (
+      id TEXT PRIMARY KEY,
+      employee_id TEXT NOT NULL,
+      threshold_type TEXT NOT NULL DEFAULT 'shows',
+      threshold_value REAL NOT NULL DEFAULT 0,
+      percentage REAL NOT NULL DEFAULT 0,
+      is_active INTEGER NOT NULL DEFAULT 1,
+      created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+      FOREIGN KEY (employee_id) REFERENCES users(id)
+    );
+
+    -- Employee-level payroll settings
+    CREATE TABLE IF NOT EXISTS employee_payroll_settings (
+      id TEXT PRIMARY KEY,
+      employee_id TEXT NOT NULL UNIQUE,
+      basic_percent REAL NOT NULL DEFAULT 40,
+      hra_percent REAL NOT NULL DEFAULT 20,
+      allowance_percent REAL NOT NULL DEFAULT 35,
+      lta_percent REAL NOT NULL DEFAULT 5,
+      pf_percent REAL NOT NULL DEFAULT 12,
+      professional_tax_amount REAL NOT NULL DEFAULT 200,
+      rounding_mode TEXT NOT NULL DEFAULT 'nearest',
+      rounding_to INTEGER NOT NULL DEFAULT 1,
+      ot_rate_per_hour REAL NOT NULL DEFAULT 100,
+      ot_rate_per_half_hour REAL NOT NULL DEFAULT 60,
+      ot_daily_cap REAL DEFAULT 0,
+      ot_monthly_cap REAL DEFAULT 0,
+      created_by TEXT,
+      updated_by TEXT,
+      created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+      updated_at TEXT DEFAULT CURRENT_TIMESTAMP,
+      FOREIGN KEY (employee_id) REFERENCES users(id),
+      FOREIGN KEY (created_by) REFERENCES users(id),
+      FOREIGN KEY (updated_by) REFERENCES users(id)
+    );
+
+    -- Monthly adjustments (per employee, per month)
+    CREATE TABLE IF NOT EXISTS employee_monthly_adjustments (
+      id TEXT PRIMARY KEY,
+      employee_id TEXT NOT NULL,
+      month TEXT NOT NULL,
+      overtime_allowance REAL NOT NULL DEFAULT 0,
+      leaves_days REAL NOT NULL DEFAULT 0,
+      lop_days REAL NOT NULL DEFAULT 0,
+      basic_amount REAL NOT NULL DEFAULT 0,
+      commission_amount REAL NOT NULL DEFAULT 0,
+      created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+      updated_at TEXT DEFAULT CURRENT_TIMESTAMP,
+      FOREIGN KEY (employee_id) REFERENCES users(id)
+    );
+
+    CREATE TABLE IF NOT EXISTS commissions (
+      id TEXT PRIMARY KEY,
+      employee_id TEXT NOT NULL,
+      month TEXT NOT NULL,
+      amount REAL NOT NULL DEFAULT 0,
+      description TEXT,
+      date TEXT NOT NULL,
+      type TEXT NOT NULL DEFAULT 'manual',
+      rule_id TEXT,
+      created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+      FOREIGN KEY (employee_id) REFERENCES users(id),
+      FOREIGN KEY (rule_id) REFERENCES commission_rules(id)
+    );
+
+    CREATE TABLE IF NOT EXISTS overtime_requests (
+      id TEXT PRIMARY KEY,
+      employee_id TEXT NOT NULL,
+      month TEXT NOT NULL,
+      hours REAL NOT NULL DEFAULT 0,
+      reason TEXT,
+      status TEXT NOT NULL DEFAULT 'pending',
+      approved_hours REAL,
+      amount REAL,
+      approved_by TEXT,
+      approved_at TEXT,
+      created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+      FOREIGN KEY (employee_id) REFERENCES users(id),
+      FOREIGN KEY (approved_by) REFERENCES users(id)
+    );
+
+    CREATE TABLE IF NOT EXISTS payslips (
+      id TEXT PRIMARY KEY,
+      employee_id TEXT NOT NULL,
+      month TEXT NOT NULL,
+      version INTEGER NOT NULL DEFAULT 1,
+      gross_earnings REAL NOT NULL DEFAULT 0,
+      total_deductions REAL NOT NULL DEFAULT 0,
+      net_pay REAL NOT NULL DEFAULT 0,
+      net_pay_words TEXT,
+      rounding_adjustment REAL NOT NULL DEFAULT 0,
+      file_path TEXT,
+      created_by TEXT,
+      created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+      FOREIGN KEY (employee_id) REFERENCES users(id),
+      FOREIGN KEY (created_by) REFERENCES users(id)
+    );
+
+    CREATE TABLE IF NOT EXISTS payslip_items (
+      id TEXT PRIMARY KEY,
+      payslip_id TEXT NOT NULL,
+      category TEXT NOT NULL,
+      label TEXT NOT NULL,
+      amount REAL NOT NULL DEFAULT 0,
+      meta TEXT,
+      FOREIGN KEY (payslip_id) REFERENCES payslips(id)
+    );
+
+    CREATE TABLE IF NOT EXISTS payslip_downloads (
+      id TEXT PRIMARY KEY,
+      payslip_id TEXT NOT NULL,
+      user_id TEXT NOT NULL,
+      downloaded_at TEXT DEFAULT CURRENT_TIMESTAMP,
+      FOREIGN KEY (payslip_id) REFERENCES payslips(id),
+      FOREIGN KEY (user_id) REFERENCES users(id)
+    );
+  `);
+  // Ensure new columns in employee_monthly_adjustments if table already exists
+  try {
+    const info = sqlite.prepare(`PRAGMA table_info(employee_monthly_adjustments)`).all() as any[];
+    if (info && info.length) {
+      if (!info.some(c => c.name === 'leaves_days')) sqlite.exec(`ALTER TABLE employee_monthly_adjustments ADD COLUMN leaves_days REAL NOT NULL DEFAULT 0`);
+      if (!info.some(c => c.name === 'lop_days')) sqlite.exec(`ALTER TABLE employee_monthly_adjustments ADD COLUMN lop_days REAL NOT NULL DEFAULT 0`);
+      if (!info.some(c => c.name === 'basic_amount')) sqlite.exec(`ALTER TABLE employee_monthly_adjustments ADD COLUMN basic_amount REAL NOT NULL DEFAULT 0`);
+      if (!info.some(c => c.name === 'commission_amount')) sqlite.exec(`ALTER TABLE employee_monthly_adjustments ADD COLUMN commission_amount REAL NOT NULL DEFAULT 0`);
+    }
+  } catch {}
+
+  sqlite.exec(`
     CREATE TABLE IF NOT EXISTS bookings (
       id TEXT PRIMARY KEY,
       theatre_name TEXT NOT NULL,

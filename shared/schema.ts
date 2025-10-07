@@ -79,6 +79,10 @@ export const bookings = sqliteTable("bookings", {
   refundApprovedBy: text("refund_approved_by").references(() => users.id),
   // Review flag to indicate customer has confirmed leaving a review
   reviewFlag: integer("review_flag", { mode: "boolean" }).notNull().default(false),
+  // CDL (Custom Dynamic Link) fields
+  cdlLinkId: text("cdl_link_id"), // Will be set when CDL is created
+  cdlCompleted: integer("cdl_completed", { mode: "boolean" }).notNull().default(false),
+  cdlSubmissionId: text("cdl_submission_id"), // Will be set when customer submits
 });
 
 // Expenses
@@ -555,6 +559,206 @@ export const infrastructureIssueComments = sqliteTable("infrastructure_issue_com
   createdAt: text("created_at").default(sql`(CURRENT_TIMESTAMP)`),
 });
 
+// ---------------- PAYROLL TABLES ----------------
+export const employeeProfiles = sqliteTable("employee_profiles", {
+  id: text("id").primaryKey().default(
+    sql`(hex(randomblob(4)) || '-' || hex(randomblob(2)) || '-4' ||
+         substr(hex(randomblob(2)),2) || '-' ||
+         substr('89ab',abs(random()) % 4 + 1, 1) ||
+         substr(hex(randomblob(2)),2) || '-' || hex(randomblob(6)))`
+  ),
+  userId: text("user_id").references(() => users.id).notNull(),
+  designation: text("designation"),
+  roleTitle: text("role_title"),
+  doj: text("doj"), // YYYY-MM-DD
+  ctcAnnual: real("ctc_annual").notNull().default(0),
+  pan: text("pan"),
+  uan: text("uan"),
+  pfNumber: text("pf_number"),
+  bankAccountName: text("bank_account_name"),
+  bankAccountNumber: text("bank_account_number"),
+  ifsc: text("ifsc"),
+  bankName: text("bank_name"),
+  branch: text("branch"),
+  documentsJson: text("documents_json"), // optional JSON string of uploaded docs
+  active: integer("active", { mode: "boolean" }).notNull().default(true),
+  createdAt: text("created_at").default(sql`(CURRENT_TIMESTAMP)`),
+  updatedAt: text("updated_at").default(sql`(CURRENT_TIMESTAMP)`),
+});
+
+export const payrollSettings = sqliteTable("payroll_settings", {
+  id: text("id").primaryKey().default(
+    sql`(hex(randomblob(4)) || '-' || hex(randomblob(2)) || '-4' ||
+         substr(hex(randomblob(2)),2) || '-' ||
+         substr('89ab',abs(random()) % 4 + 1, 1) ||
+         substr(hex(randomblob(2)),2) || '-' || hex(randomblob(6)))`
+  ),
+  // Salary structure defaults as percentages of CTC (or fixed where noted)
+  basicPercent: real("basic_percent").notNull().default(40),
+  basicAmountMonthly: real("basic_amount_monthly").default(0), // Fixed basic amount per month (overrides basicPercent)
+  hraPercent: real("hra_percent").notNull().default(20),
+  allowancePercent: real("allowance_percent").notNull().default(35),
+  ltaPercent: real("lta_percent").notNull().default(5),
+  pfPercent: real("pf_percent").notNull().default(12),
+  professionalTaxAmount: real("professional_tax_amount").notNull().default(200),
+  roundingMode: text("rounding_mode").notNull().default('nearest'), // nearest|up|down
+  roundingTo: integer("rounding_to").notNull().default(1), // 1, 10, 100
+  // Overtime
+  otRatePerHour: real("ot_rate_per_hour").notNull().default(100),
+  otRatePerHalfHour: real("ot_rate_per_half_hour").notNull().default(60),
+  otDailyCap: real("ot_daily_cap").default(0),
+  otMonthlyCap: real("ot_monthly_cap").default(0),
+  isActive: integer("is_active", { mode: "boolean" }).notNull().default(true),
+  createdBy: text("created_by").references(() => users.id),
+  updatedBy: text("updated_by").references(() => users.id),
+  createdAt: text("created_at").default(sql`(CURRENT_TIMESTAMP)`),
+  updatedAt: text("updated_at").default(sql`(CURRENT_TIMESTAMP)`),
+});
+
+// Employee-level overrides of payroll settings
+export const employeePayrollSettings = sqliteTable("employee_payroll_settings", {
+  id: text("id").primaryKey().default(
+    sql`(hex(randomblob(4)) || '-' || hex(randomblob(2)) || '-4' ||
+         substr(hex(randomblob(2)),2) || '-' ||
+         substr('89ab',abs(random()) % 4 + 1, 1) ||
+         substr(hex(randomblob(2)),2) || '-' || hex(randomblob(6)))`
+  ),
+  employeeId: text("employee_id").references(() => users.id).notNull().unique(),
+  basicPercent: real("basic_percent").notNull().default(40),
+  basicAmountMonthly: real("basic_amount_monthly").default(0), // Fixed basic amount per month (overrides basicPercent)
+  hraPercent: real("hra_percent").notNull().default(20),
+  allowancePercent: real("allowance_percent").notNull().default(35),
+  ltaPercent: real("lta_percent").notNull().default(5),
+  pfPercent: real("pf_percent").notNull().default(12),
+  professionalTaxAmount: real("professional_tax_amount").notNull().default(200),
+  roundingMode: text("rounding_mode").notNull().default('nearest'),
+  roundingTo: integer("rounding_to").notNull().default(1),
+  otRatePerHour: real("ot_rate_per_hour").notNull().default(100),
+  otRatePerHalfHour: real("ot_rate_per_half_hour").notNull().default(60),
+  otDailyCap: real("ot_daily_cap").default(0),
+  otMonthlyCap: real("ot_monthly_cap").default(0),
+  createdBy: text("created_by").references(() => users.id),
+  updatedBy: text("updated_by").references(() => users.id),
+  createdAt: text("created_at").default(sql`(CURRENT_TIMESTAMP)`),
+  updatedAt: text("updated_at").default(sql`(CURRENT_TIMESTAMP)`),
+});
+
+export const commissionRules = sqliteTable("commission_rules", {
+  id: text("id").primaryKey().default(
+    sql`(hex(randomblob(4)) || '-' || hex(randomblob(2)) || '-4' ||
+         substr(hex(randomblob(2)),2) || '-' ||
+         substr('89ab',abs(random()) % 4 + 1, 1) ||
+         substr(hex(randomblob(2)),2) || '-' || hex(randomblob(6)))`
+  ),
+  employeeId: text("employee_id").references(() => users.id).notNull(),
+  thresholdType: text("threshold_type").notNull().default('shows'), // shows|revenue
+  thresholdValue: real("threshold_value").notNull().default(0),
+  percentage: real("percentage").notNull().default(0),
+  isActive: integer("is_active", { mode: "boolean" }).notNull().default(true),
+  createdAt: text("created_at").default(sql`(CURRENT_TIMESTAMP)`),
+});
+
+export const commissions = sqliteTable("commissions", {
+  id: text("id").primaryKey().default(
+    sql`(hex(randomblob(4)) || '-' || hex(randomblob(2)) || '-4' ||
+         substr(hex(randomblob(2)),2) || '-' ||
+         substr('89ab',abs(random()) % 4 + 1, 1) ||
+         substr(hex(randomblob(2)),2) || '-' || hex(randomblob(6)))`
+  ),
+  employeeId: text("employee_id").references(() => users.id).notNull(),
+  month: text("month").notNull(), // YYYY-MM
+  amount: real("amount").notNull().default(0),
+  description: text("description"),
+  date: text("date").notNull(), // YYYY-MM-DD
+  type: text("type").notNull().default('manual'), // manual|threshold
+  ruleId: text("rule_id").references(() => commissionRules.id),
+  createdAt: text("created_at").default(sql`(CURRENT_TIMESTAMP)`),
+});
+
+export const overtimeRequests = sqliteTable("overtime_requests", {
+  id: text("id").primaryKey().default(
+    sql`(hex(randomblob(4)) || '-' || hex(randomblob(2)) || '-4' ||
+         substr(hex(randomblob(2)),2) || '-' ||
+         substr('89ab',abs(random()) % 4 + 1, 1) ||
+         substr(hex(randomblob(2)),2) || '-' || hex(randomblob(6)))`
+  ),
+  employeeId: text("employee_id").references(() => users.id).notNull(),
+  month: text("month").notNull(), // YYYY-MM
+  hours: real("hours").notNull().default(0),
+  reason: text("reason"),
+  status: text("status").notNull().default('pending'), // pending|approved|rejected
+  approvedHours: real("approved_hours"),
+  amount: real("amount"),
+  approvedBy: text("approved_by").references(() => users.id),
+  approvedAt: text("approved_at"),
+  createdAt: text("created_at").default(sql`(CURRENT_TIMESTAMP)`),
+});
+
+export const payslips = sqliteTable("payslips", {
+  id: text("id").primaryKey().default(
+    sql`(hex(randomblob(4)) || '-' || hex(randomblob(2)) || '-4' ||
+         substr(hex(randomblob(2)),2) || '-' ||
+         substr('89ab',abs(random()) % 4 + 1, 1) ||
+         substr(hex(randomblob(2)),2) || '-' || hex(randomblob(6)))`
+  ),
+  employeeId: text("employee_id").references(() => users.id).notNull(),
+  month: text("month").notNull(), // YYYY-MM
+  version: integer("version").notNull().default(1),
+  grossEarnings: real("gross_earnings").notNull().default(0),
+  totalDeductions: real("total_deductions").notNull().default(0),
+  netPay: real("net_pay").notNull().default(0),
+  netPayWords: text("net_pay_words"),
+  roundingAdjustment: real("rounding_adjustment").notNull().default(0),
+  filePath: text("file_path"),
+  createdBy: text("created_by").references(() => users.id),
+  createdAt: text("created_at").default(sql`(CURRENT_TIMESTAMP)`),
+});
+
+export const payslipItems = sqliteTable("payslip_items", {
+  id: text("id").primaryKey().default(
+    sql`(hex(randomblob(4)) || '-' || hex(randomblob(2)) || '-4' ||
+         substr(hex(randomblob(2)),2) || '-' ||
+         substr('89ab',abs(random()) % 4 + 1, 1) ||
+         substr(hex(randomblob(2)),2) || '-' || hex(randomblob(6)))`
+  ),
+  payslipId: text("payslip_id").references(() => payslips.id).notNull(),
+  category: text("category").notNull(), // earning|deduction|commission|overtime|note
+  label: text("label").notNull(),
+  amount: real("amount").notNull().default(0),
+  meta: text("meta"), // optional JSON
+});
+
+export const payslipDownloads = sqliteTable("payslip_downloads", {
+  id: text("id").primaryKey().default(
+    sql`(hex(randomblob(4)) || '-' || hex(randomblob(2)) || '-4' ||
+         substr(hex(randomblob(2)),2) || '-' ||
+         substr('89ab',abs(random()) % 4 + 1, 1) ||
+         substr(hex(randomblob(2)),2) || '-' || hex(randomblob(6)))`
+  ),
+  payslipId: text("payslip_id").references(() => payslips.id).notNull(),
+  userId: text("user_id").references(() => users.id).notNull(),
+  downloadedAt: text("downloaded_at").default(sql`(CURRENT_TIMESTAMP)`),
+});
+
+// Monthly adjustments (manual per-employee, per-month values)
+export const employeeMonthlyAdjustments = sqliteTable("employee_monthly_adjustments", {
+  id: text("id").primaryKey().default(
+    sql`(hex(randomblob(4)) || '-' || hex(randomblob(2)) || '-4' ||
+         substr(hex(randomblob(2)),2) || '-' ||
+         substr('89ab',abs(random()) % 4 + 1, 1) ||
+         substr(hex(randomblob(2)),2) || '-' || hex(randomblob(6)))`
+  ),
+  employeeId: text("employee_id").references(() => users.id).notNull(),
+  month: text("month").notNull(), // YYYY-MM
+  overtimeAllowance: real("overtime_allowance").notNull().default(0),
+  leavesDays: real("leaves_days").notNull().default(0),
+  lopDays: real("lop_days").notNull().default(0),
+  basicAmount: real("basic_amount").notNull().default(0),
+  commissionAmount: real("commission_amount").notNull().default(0),
+  createdAt: text("created_at").default(sql`(CURRENT_TIMESTAMP)`),
+  updatedAt: text("updated_at").default(sql`(CURRENT_TIMESTAMP)`),
+});
+
 /* ---------------- SCHEMAS ---------------- */
 
 export const insertBookingSchema = createInsertSchema(bookings).omit({
@@ -760,6 +964,125 @@ export const insertInfrastructureIssueCommentSchema = createInsertSchema(infrast
   comment: z.string().min(1, "Comment is required"),
 });
 
+// Payroll insert schemas
+export const insertMonthlyAdjustmentSchema = createInsertSchema(employeeMonthlyAdjustments).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+}).extend({
+  employeeId: z.string().min(1),
+  month: z.string().regex(/^\d{4}-\d{2}$/),
+  overtimeAllowance: z.coerce.number().min(0),
+  leavesDays: z.coerce.number().min(0).optional(),
+  lopDays: z.coerce.number().min(0).optional(),
+  basicAmount: z.coerce.number().min(0).optional(),
+  commissionAmount: z.coerce.number().min(0).optional(),
+});
+
+export const insertEmployeeProfileSchema = createInsertSchema(employeeProfiles).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+}).extend({
+  userId: z.string().min(1),
+  ctcAnnual: z.coerce.number().min(0),
+});
+
+export const insertPayrollSettingsSchema = createInsertSchema(payrollSettings).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+  createdBy: true,
+  updatedBy: true,
+}).extend({
+  basicPercent: z.coerce.number().min(0),
+  hraPercent: z.coerce.number().min(0),
+  allowancePercent: z.coerce.number().min(0),
+  ltaPercent: z.coerce.number().min(0),
+  pfPercent: z.coerce.number().min(0),
+  professionalTaxAmount: z.coerce.number().min(0),
+  roundingMode: z.enum(['nearest','up','down']).default('nearest'),
+  roundingTo: z.coerce.number().min(1),
+  otRatePerHour: z.coerce.number().min(0),
+  otRatePerHalfHour: z.coerce.number().min(0),
+  otDailyCap: z.coerce.number().min(0).optional(),
+  otMonthlyCap: z.coerce.number().min(0).optional(),
+});
+
+export const insertEmployeePayrollSettingsSchema = createInsertSchema(employeePayrollSettings).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+  createdBy: true,
+  updatedBy: true,
+}).extend({
+  employeeId: z.string().min(1),
+  basicPercent: z.coerce.number().min(0),
+  hraPercent: z.coerce.number().min(0),
+  allowancePercent: z.coerce.number().min(0),
+  ltaPercent: z.coerce.number().min(0),
+  pfPercent: z.coerce.number().min(0),
+  professionalTaxAmount: z.coerce.number().min(0),
+  roundingMode: z.enum(['nearest','up','down']).default('nearest'),
+  roundingTo: z.coerce.number().min(1),
+  otRatePerHour: z.coerce.number().min(0),
+  otRatePerHalfHour: z.coerce.number().min(0),
+  otDailyCap: z.coerce.number().min(0).optional(),
+  otMonthlyCap: z.coerce.number().min(0).optional(),
+});
+
+export const insertCommissionRuleSchema = createInsertSchema(commissionRules).omit({
+  id: true,
+  createdAt: true,
+}).extend({
+  employeeId: z.string().min(1),
+  thresholdType: z.enum(['shows','revenue']).default('shows'),
+  thresholdValue: z.coerce.number().min(0),
+  percentage: z.coerce.number().min(0).max(100),
+});
+
+export const insertCommissionSchema = createInsertSchema(commissions).omit({
+  id: true,
+  createdAt: true,
+}).extend({
+  employeeId: z.string().min(1),
+  month: z.string().regex(/^\d{4}-\d{2}$/),
+  amount: z.coerce.number().min(0),
+  description: z.string().optional(),
+  date: z.string().min(1),
+  type: z.enum(['manual','threshold']).default('manual'),
+  ruleId: z.string().optional(),
+});
+
+export const insertOvertimeRequestSchema = createInsertSchema(overtimeRequests).omit({
+  id: true,
+  approvedBy: true,
+  approvedAt: true,
+  amount: true,
+  createdAt: true,
+  status: true,
+}).extend({
+  employeeId: z.string().min(1),
+  month: z.string().regex(/^\d{4}-\d{2}$/),
+  hours: z.coerce.number().min(0),
+  reason: z.string().optional(),
+});
+
+/* ---------------- CDL FEATURE SCHEMAS ---------------- */
+// Import and re-export all CDL schemas
+export * from './cdl-schema';
+
+export const insertPayslipSchema = createInsertSchema(payslips).omit({
+  id: true,
+  netPayWords: true,
+  filePath: true,
+  createdBy: true,
+  createdAt: true,
+}).extend({
+  employeeId: z.string().min(1),
+  month: z.string().regex(/^\d{4}-\d{2}$/),
+});
+
 /* ---------------- TYPES ---------------- */
 export type UpsertUser = z.infer<typeof upsertUserSchema>;
 export type User = typeof users.$inferSelect;
@@ -798,3 +1121,17 @@ export type InsertTask = z.infer<typeof insertTaskSchema>;
 export type Task = typeof tasks.$inferSelect;
 export type InsertInfrastructureIssueComment = z.infer<typeof insertInfrastructureIssueCommentSchema>;
 export type InfrastructureIssueComment = typeof infrastructureIssueComments.$inferSelect;
+
+// Payroll types
+export type EmployeeProfile = typeof employeeProfiles.$inferSelect;
+export type InsertEmployeeProfile = z.infer<typeof insertEmployeeProfileSchema>;
+export type PayrollSettings = typeof payrollSettings.$inferSelect;
+export type InsertPayrollSettings = z.infer<typeof insertPayrollSettingsSchema>;
+export type CommissionRule = typeof commissionRules.$inferSelect;
+export type InsertCommissionRule = z.infer<typeof insertCommissionRuleSchema>;
+export type Commission = typeof commissions.$inferSelect;
+export type InsertCommission = z.infer<typeof insertCommissionSchema>;
+export type OvertimeRequest = typeof overtimeRequests.$inferSelect;
+export type InsertOvertimeRequest = z.infer<typeof insertOvertimeRequestSchema>;
+export type Payslip = typeof payslips.$inferSelect;
+export type InsertPayslip = z.infer<typeof insertPayslipSchema>;

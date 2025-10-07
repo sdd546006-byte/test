@@ -5,6 +5,7 @@ import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { SidebarProvider } from "@/contexts/SidebarContext";
 import { useAuth } from "@/hooks/useAuth";
+import ErrorBoundary from "@/components/error-boundary";
 import LoginPage from "@/pages/login";
 import Dashboard from "@/pages/dashboard";
 import Bookings from "@/pages/bookings";
@@ -31,10 +32,14 @@ import ReschedulePage from "@/pages/reschedule";
 import NotesPage from "@/pages/notes";
 import InfrastructurePage from "@/pages/infrastructure";
 import TasksPage from "@/pages/tasks";
+import PayrollAdmin from "@/pages/payroll";
+import MyPayslipsPage from "@/pages/my-payslips";
 // Public pages
 import QuickSigninPage from "@/pages/quick-signin";
 import MyBookingsPage from "@/pages/my-bookings";
 import ReviewsPage from "@/pages/reviews";
+import CDLWizard from "@/pages/cdl-wizard";
+import DecorationsManagement from "@/pages/decorations";
 
 function Router() {
   const { isAuthenticated, isLoading } = useAuth();
@@ -59,6 +64,10 @@ function Router() {
         <Route path="/quick-signin" component={QuickSigninPage} />
         <Route path="/my-bookings" component={MyBookingsPage} />
         <Route path="/reviews" component={ReviewsPage} />
+        <Route path="/cdl/:token*" component={CDLWizard} />
+        <Route path="/cdl" component={CDLWizard} />
+        {/* Catch-all route for CDL links with different formats */}
+        <Route path="/cdl/*" component={CDLWizard} />
         <Route component={LoginPage} />
       </Switch>
     );
@@ -90,6 +99,13 @@ function Router() {
       <Route path="/infrastructure" component={InfrastructurePage} />
       <Route path="/tasks" component={TasksPage} />
       <Route path="/login-tracker" component={LoginTrackerPage} />
+      <Route path="/payroll" component={PayrollAdmin} />
+      <Route path="/my-payslips" component={MyPayslipsPage} />
+      <Route path="/decorations" component={DecorationsManagement} />
+      {/* CDL routes - allow staff to preview/test CDL links */}
+      <Route path="/cdl/:token*" component={CDLWizard} />
+      <Route path="/cdl" component={CDLWizard} />
+      <Route path="/cdl/*" component={CDLWizard} />
       <Route component={NotFound} />
     </Switch>
   );
@@ -101,7 +117,9 @@ function App() {
       <SidebarProvider>
         <TooltipProvider>
           <Toaster />
-          <Router />
+          <ErrorBoundary>
+            <Router />
+          </ErrorBoundary>
         </TooltipProvider>
       </SidebarProvider>
     </QueryClientProvider>

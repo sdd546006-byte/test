@@ -4,7 +4,9 @@ import { db, execRaw } from "./db";
 import {
   users, bookings, expenses, leaveApplications, activityLogs,
   calendarEvents, salesReports, configurations, adSpends, dailyIncome, customerTickets, loginTracker,
-  leaveTypes, leaveBalances, notifications, feedbacks, followUps, refundRequests, leadInfos, revenueGoals, reviews, sessions, googleTokens, reschedules, notes, infrastructureIssues, tasks, infrastructureIssueComments
+  leaveTypes, leaveBalances, notifications, feedbacks, followUps, refundRequests, leadInfos, revenueGoals, reviews, sessions, googleTokens, reschedules, notes, infrastructureIssues, tasks, infrastructureIssueComments,
+  // Payroll
+  employeeProfiles, payrollSettings, employeePayrollSettings, commissions, commissionRules, overtimeRequests, payslips, payslipItems, payslipDownloads, employeeMonthlyAdjustments
 } from "@shared/schema";
 import bcrypt from "bcryptjs";
 import { randomUUID } from "crypto";
@@ -1001,6 +1003,220 @@ export const storage = {
     });
   },
 
+  // -------------------- PAYROLL: SETTINGS --------------------
+  async getPayrollSettings() {
+    const rows = await db.query.payrollSettings.findMany({});
+    // Return the latest active row or default
+    const active = (rows || []).filter((r: any) => r.isActive).pop() || rows.pop() || null;
+    return active;
+  },
+  async getEmployeePayrollSettings(employeeId: string) {
+    return db.query.employeePayrollSettings.findFirst({ where: eq(employeePayrollSettings.employeeId, employeeId) });
+  },
+  async upsertEmployeePayrollSettings(data: any, userId?: string) {
+    const existing = await this.getEmployeePayrollSettings(data.employeeId);
+    if (existing) {
+      const updated = await db.update(employeePayrollSettings)
+        .set({ ...data, updatedBy: userId || null, updatedAt: sql`(CURRENT_TIMESTAMP)` })
+        .where(eq(employeePayrollSettings.id, (existing as any).id))
+        .returning();
+      return updated[0];
+    }
+    const inserted = await db.insert(employeePayrollSettings)
+      .values({ ...data, createdBy: userId || null })
+      .returning();
+    return inserted[0];
+  },
+  async upsertPayrollSettings(data: any, userId?: string) {
+    const existing = await this.getPayrollSettings();
+    if (existing) {
+      const updated = await db.update(payrollSettings)
+        .set({ ...data, updatedBy: userId || null, updatedAt: sql`(CURRENT_TIMESTAMP)` })
+        .where(eq(payrollSettings.id, (existing as any).id))
+        .returning();
+      return updated[0];
+    }
+    const inserted = await db.insert(payrollSettings)
+      .values({ ...data, createdBy: userId || null })
+      .returning();
+    return inserted[0];
+  },
+  async getEffectivePayrollSettings(employeeId?: string) {
+    if (employeeId) {
+      const emp = await this.getEmployeePayrollSettings(employeeId);
+      if (emp) return emp;
+    }
+    return await this.getPayrollSettings();
+  },
+
+  // -------------------- PAYROLL: EMPLOYEE PROFILES --------------------
+  async upsertEmployeeProfile(data: any) {
+    const existing = await db.query.employeeProfiles.findFirst({ where: eq(employeeProfiles.userId, data.userId) });
+    if (existing) {
+      const updated = await db.update(employeeProfiles)
+        .set({ ...data, updatedAt: sql`(CURRENT_TIMESTAMP)` })
+        .where(eq(employeeProfiles.id, (existing as any).id))
+        .returning();
+      return updated[0];
+    }
+    const inserted = await db.insert(employeeProfiles).values(data).returning();
+    return inserted[0];
+  },
+  async getEmployeeProfileByUserId(userId: string) {
+    return db.query.employeeProfiles.findFirst({ where: eq(employeeProfiles.userId, userId) });
+  },
+  async listEmployeeProfiles() {
+    // Join with users for identity info
+    const rows = await db
+      .select({ profile: employeeProfiles, user: users })
+      .from(employeeProfiles)
+      .leftJoin(users, eq(employeeProfiles.userId, users.id))
+      .orderBy(asc(users.firstName as any));
+    return rows.map((r: any) => ({ ...r.profile, userEmail: r.user?.email, userFirstName: r.user?.firstName, userLastName: r.user?.lastName }));
+  },
+
+  // -------------------- PAYROLL: COMMISSIONS --------------------
+  async addCommission(data: { employeeId: string; month: string; amount: number; description?: string; date: string; type?: 'manual'|'threshold'; ruleId?: string | null; }) {
+    const row = (await db.insert(commissions).values({ ...data, type: data.type || 'manual', ruleId: data.ruleId || null }).returning())[0];
+    // Notify employee
+    try { await this.createNotification({ userId: data.employeeId, title: 'Commission added', body: `${data.description || ''} • ₹${data.amount} • ${data.month}`, type: 'commission' }); } catch {}
+    return row;
+  },
+  async listCommissions(employeeId: string, month?: string) {
+    const whereParts: any[] = [eq(commissions.employeeId, employeeId)];
+    if (month) whereParts.push(eq(commissions.month, month));
+    const whereClause = and(...whereParts);
+    return db.query.commissions.findMany({ where: whereClause, orderBy: [desc(commissions.date as any)] });
+  },
+  async addCommissionRule(data: { employeeId: string; thresholdType: 'shows'|'revenue'; thresholdValue: number; percentage: number; isActive?: boolean }) {
+    const row = (await db.insert(commissionRules).values({ ...data, isActive: data.isActive ?? true }).returning())[0];
+    return row;
+  },
+  async listCommissionRules(employeeId: string) {
+    return db.query.commissionRules.findMany({ where: eq(commissionRules.employeeId, employeeId), orderBy: [desc(commissionRules.createdAt as any)] });
+  },
+  async calculateThresholdCommissionForMonth(employeeId: string, month: string) {
+    // Compute based on dailyIncome totals for month
+    const [y, m] = month.split('-').map(Number);
+    const start = `${y}-${String(m).padStart(2,'0')}-01`;
+    const end = new Date(y, m, 0);
+    const endStr = `${y}-${String(m).padStart(2,'0')}-${String(end.getDate()).padStart(2,'0')}`;
+    const incomeRows = await db.query.dailyIncome.findMany({ where: and(gte(dailyIncome.date as any, start), lte(dailyIncome.date as any, endStr)) });
+    const totalShows = incomeRows.reduce((s: number, r: any) => s + Number(r.adjustedShows ?? r.numberOfShows ?? 0), 0);
+    const totalRevenue = incomeRows.reduce((s: number, r: any) => s + Number(r.adjustedRevenue ?? (Number(r.cashReceived||0)+Number(r.upiReceived||0)+Number(r.otherPayments||0))), 0);
+    const rules = await this.listCommissionRules(employeeId);
+    const active = rules.filter((r: any) => r.isActive);
+    let amount = 0;
+    let ruleId: string | null = null;
+    for (const r of active as any[]) {
+      if (r.thresholdType === 'shows' && totalShows >= r.thresholdValue) {
+        const amt = (r.percentage / 100) * totalRevenue;
+        if (amt > amount) { amount = amt; ruleId = r.id; }
+      }
+      if (r.thresholdType === 'revenue' && totalRevenue >= r.thresholdValue) {
+        const amt = (r.percentage / 100) * totalRevenue;
+        if (amt > amount) { amount = amt; ruleId = r.id; }
+      }
+    }
+    return { amount, ruleId, totalShows, totalRevenue };
+  },
+
+  // -------------------- PAYROLL: MONTHLY ADJUSTMENTS --------------------
+  async upsertMonthlyAdjustment(data: { employeeId: string; month: string; overtimeAllowance: number; leavesDays?: number; lopDays?: number; basicAmount?: number; commissionAmount?: number }) {
+    const existing = await db.query.employeeMonthlyAdjustments.findFirst({ where: and(eq(employeeMonthlyAdjustments.employeeId, data.employeeId), eq(employeeMonthlyAdjustments.month, data.month)) as any });
+    if (existing) {
+      const res = await db.update(employeeMonthlyAdjustments)
+        .set({ overtimeAllowance: Number(data.overtimeAllowance || 0), leavesDays: Number(data.leavesDays || 0), lopDays: Number(data.lopDays || 0), basicAmount: Number(data.basicAmount || 0), commissionAmount: Number(data.commissionAmount || 0), updatedAt: sql`(CURRENT_TIMESTAMP)` })
+        .where(eq(employeeMonthlyAdjustments.id, (existing as any).id))
+        .returning();
+      return res[0];
+    }
+    const row = (await db.insert(employeeMonthlyAdjustments).values({ employeeId: data.employeeId, month: data.month, overtimeAllowance: Number(data.overtimeAllowance || 0), leavesDays: Number(data.leavesDays || 0), lopDays: Number(data.lopDays || 0), basicAmount: Number(data.basicAmount || 0), commissionAmount: Number(data.commissionAmount || 0) }).returning())[0];
+    return row;
+  },
+  async getMonthlyAdjustment(employeeId: string, month: string) {
+    return db.query.employeeMonthlyAdjustments.findFirst({ where: and(eq(employeeMonthlyAdjustments.employeeId, employeeId), eq(employeeMonthlyAdjustments.month, month)) as any });
+  },
+
+  // -------------------- PAYROLL: OVERTIME --------------------
+  async submitOvertimeRequest(data: { employeeId: string; month: string; hours: number; reason?: string }) {
+    if (data.hours < 0) throw new Error('Hours cannot be negative');
+    const row = (await db.insert(overtimeRequests).values({ ...data, status: 'pending' }).returning())[0];
+    // Notify admins
+    try {
+      const usersAll = await this.getAllUsers();
+      for (const u of usersAll as any[]) if (u.role === 'admin') await this.createNotification({ userId: u.id, title: 'New OT Request', body: `${data.month} • ${data.hours} hrs`, type: 'overtime' });
+    } catch {}
+    return row;
+  },
+  async listOvertimeRequests(params: { employeeId?: string; month?: string; status?: string }) {
+    const parts: any[] = [];
+    if (params.employeeId) parts.push(eq(overtimeRequests.employeeId, params.employeeId));
+    if (params.month) parts.push(eq(overtimeRequests.month, params.month));
+    if (params.status) parts.push(eq(overtimeRequests.status, params.status as any));
+    const clause = parts.length ? and(...parts) : undefined;
+    return db.query.overtimeRequests.findMany({ where: clause, orderBy: [desc(overtimeRequests.createdAt as any)] });
+  },
+  async approveOvertimeRequest(id: string, approverId: string) {
+    const reqRow = await db.query.overtimeRequests.findFirst({ where: eq(overtimeRequests.id, id) });
+    if (!reqRow) return null;
+    const settings = await this.getPayrollSettings();
+    const rate = Number(settings?.otRatePerHour || 0);
+    const approvedHours = Number((reqRow as any).hours || 0);
+    const amount = Math.max(0, approvedHours * rate);
+    const updated = (await db.update(overtimeRequests)
+      .set({ status: 'approved', approvedBy: approverId, approvedAt: new Date().toISOString(), approvedHours, amount })
+      .where(eq(overtimeRequests.id, id))
+      .returning())[0];
+    try { await this.createNotification({ userId: (reqRow as any).employeeId, title: 'OT Approved', body: `${approvedHours} hrs • ₹${amount}`, type: 'overtime' }); } catch {}
+    return updated;
+  },
+  async rejectOvertimeRequest(id: string, approverId: string, reason?: string) {
+    const reqRow = await db.query.overtimeRequests.findFirst({ where: eq(overtimeRequests.id, id) });
+    if (!reqRow) return null;
+    const updated = (await db.update(overtimeRequests)
+      .set({ status: 'rejected', approvedBy: approverId, approvedAt: new Date().toISOString() })
+      .where(eq(overtimeRequests.id, id))
+      .returning())[0];
+    try { await this.createNotification({ userId: (reqRow as any).employeeId, title: 'OT Rejected', body: reason || 'Please contact admin', type: 'overtime' }); } catch {}
+    return updated;
+  },
+
+  // -------------------- PAYROLL: PAYSLIPS --------------------
+  async getPayslipById(id: string) {
+    return db.query.payslips.findFirst({ where: eq(payslips.id, id) });
+  },
+  async listPayslips(params: { employeeId?: string; month?: string }) {
+    const parts: any[] = [];
+    if (params.employeeId) parts.push(eq(payslips.employeeId, params.employeeId));
+    if (params.month) parts.push(eq(payslips.month, params.month));
+    const clause = parts.length ? and(...parts) : undefined;
+    return db.query.payslips.findMany({ where: clause, orderBy: [desc(payslips.createdAt as any)] });
+  },
+  async createPayslipRecord(data: any) {
+    const row = (await db.insert(payslips).values(data).returning())[0];
+    return row;
+  },
+  async addPayslipItem(data: any) {
+    const row = (await db.insert(payslipItems).values(data).returning())[0];
+    return row;
+  },
+  async listPayslipItems(payslipId: string) {
+    return db.query.payslipItems.findMany({ where: eq(payslipItems.payslipId, payslipId), orderBy: [asc(payslipItems.id as any)] });
+  },
+  async setPayslipFilePath(payslipId: string, filePath: string) {
+    const res = await db.update(payslips)
+      .set({ filePath })
+      .where(eq(payslips.id, payslipId))
+      .returning();
+    return res[0];
+  },
+  async recordPayslipDownload(payslipId: string, userId: string) {
+    const row = (await db.insert(payslipDownloads).values({ payslipId, userId }).returning())[0];
+    return row;
+  },
+
+  // -------------------- EXISTING --------------------
   // Login tracker operations
   async logLogin(entry: { userId: string; email?: string | null; deviceType?: string | null; userAgent?: string | null; ipAddress?: string | null }) {
     const now = new Date().toISOString();
@@ -2282,69 +2498,113 @@ export const storage = {
   },
 
   async getReschedules(filters?: { startDate?: string; endDate?: string; phone?: string }, page: number = 1, pageSize: number = 10) {
-    const offset = (page - 1) * pageSize;
-    let whereParts: any[] = [];
+    try {
+      console.log('getReschedules called with filters:', filters, 'page:', page, 'pageSize:', pageSize);
+      
+      const offset = (page - 1) * pageSize;
+      let whereParts: any[] = [];
 
-    if (filters?.startDate) {
-      whereParts.push(sql`${reschedules.createdAt} >= ${filters.startDate}`);
-    }
-    if (filters?.endDate) {
-      whereParts.push(sql`${reschedules.createdAt} <= ${filters.endDate}`);
-    }
+      if (filters?.startDate) {
+        whereParts.push(sql`${reschedules.createdAt} >= ${filters.startDate}`);
+      }
+      if (filters?.endDate) {
+        whereParts.push(sql`${reschedules.createdAt} <= ${filters.endDate}`);
+      }
 
-    const whereClause = whereParts.length ? and(...whereParts) : undefined;
+      const whereClause = whereParts.length ? and(...whereParts) : undefined;
+      console.log('Where clause constructed:', whereClause ? 'Has conditions' : 'No conditions');
 
-    // Join with bookings to get customer phone if phone filter is provided
-    if (filters?.phone) {
-      const rows = await db
-        .select({ reschedule: reschedules, booking: bookings })
-        .from(reschedules)
-        .leftJoin(bookings, eq(reschedules.bookingId, bookings.id))
-        .where(whereClause)
-        .orderBy(desc(reschedules.createdAt))
-        .limit(pageSize)
-        .offset(offset);
+      // Join with bookings to get customer phone if phone filter is provided
+      if (filters?.phone) {
+        console.log('Phone filter applied:', filters.phone);
+        const rows = await db
+          .select({ reschedule: reschedules, booking: bookings })
+          .from(reschedules)
+          .leftJoin(bookings, eq(reschedules.bookingId, bookings.id))
+          .where(whereClause)
+          .orderBy(desc(reschedules.createdAt))
+          .limit(pageSize)
+          .offset(offset);
 
-      const filteredRows = rows
-        .filter(r => r.booking?.phoneNumber?.includes(filters.phone!))
-        .map(r => ({
-          ...r.reschedule,
-          customer_phone: r.booking?.phoneNumber,
-          customer_name: r.booking?.customerName,
-        }));
+        console.log('Rows before phone filtering:', rows.length);
+        
+        const filteredRows = rows
+          .filter(r => r.booking?.phoneNumber?.includes(filters.phone!))
+          .map(r => ({
+            ...r.reschedule,
+            customer_phone: r.booking?.phoneNumber,
+            customer_name: r.booking?.customerName,
+          }));
+
+        console.log('Rows after phone filtering:', filteredRows.length);
+
+        // Get total count for pagination
+        const countRows = await db
+          .select({ count: sql`count(*)` })
+          .from(reschedules)
+          .leftJoin(bookings, eq(reschedules.bookingId, bookings.id))
+          .where(whereClause);
+
+        const total = Number(countRows[0]?.count || 0);
+        const filteredTotal = filteredRows.length; // Approximate for phone filter
+
+        console.log('Total reschedules (with phone filter):', filteredTotal, 'out of', total);
+
+        return {
+          reschedules: filteredRows,
+          pagination: {
+            total: filteredTotal,
+            page,
+            pageSize,
+            totalPages: Math.ceil(filteredTotal / pageSize)
+          }
+        };
+      }
 
       // Get total count for pagination
-      const countRows = await db
-        .select({ count: sql`count(*)` })
-        .from(reschedules)
-        .leftJoin(bookings, eq(reschedules.bookingId, bookings.id))
-        .where(whereClause);
+      const countQuery = db.select({ count: sql`count(*)` }).from(reschedules).where(whereClause);
+      const countResult = await countQuery.execute();
+      const total = Number(countResult[0]?.count || 0);
+      
+      console.log('Total reschedules count:', total);
 
-      const total = Number(countRows[0]?.count || 0);
-      const filteredTotal = filteredRows.length; // Approximate for phone filter
+      // If no reschedules found, return empty array with pagination
+      if (total === 0) {
+        console.log('No reschedules found');
+        return {
+          reschedules: [],
+          pagination: {
+            total: 0,
+            page,
+            pageSize,
+            totalPages: 0
+          }
+        };
+      }
+
+      // Get reschedules with pagination
+      const rescheduleResults = await db.query.reschedules.findMany({
+        where: whereClause,
+        orderBy: [desc(reschedules.createdAt)],
+        limit: pageSize,
+        offset: offset
+      });
+      
+      console.log('Reschedules found:', rescheduleResults.length);
 
       return {
-        reschedules: filteredRows,
+        reschedules: rescheduleResults,
         pagination: {
-          total: filteredTotal,
+          total,
           page,
           pageSize,
-          totalPages: Math.ceil(filteredTotal / pageSize)
+          totalPages: Math.ceil(total / pageSize)
         }
       };
+    } catch (error) {
+      console.error('Error in getReschedules:', error);
+      throw error;
     }
-
-    // Get total count for pagination
-    const countQuery = db.select({ count: sql`count(*)` }).from(reschedules).where(whereClause);
-    const countResult = await countQuery.execute();
-    const total = Number(countResult[0]?.count || 0);
-
-    const reschedules = await db.query.reschedules.findMany({
-      where: whereClause,
-      orderBy: [desc(reschedules.createdAt)],
-      limit: pageSize,
-      offset: offset
-    });
 
     return {
       reschedules,
