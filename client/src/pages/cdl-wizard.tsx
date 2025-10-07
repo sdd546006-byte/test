@@ -888,50 +888,126 @@ export default function CDLWizard() {
                     </div>
                 )}
 
-                {/* Step 5: Success */}
-                {currentStep === 5 && (
-                    <Card className="max-w-2xl mx-auto border-gray-200 shadow-2xl">
-                        <CardContent className="p-8 md:p-12 text-center">
-                            <div className="w-24 h-24 bg-green-100 rounded-full flex items-center justify-center mx-auto mb-6">
-                                <CheckCircle className="w-16 h-16 text-green-600" />
-                            </div>
-                            <h2 className="text-3xl md:text-4xl font-bold text-gray-900 mb-4">
-                                All Set! 🎉
-                            </h2>
-                            <p className="text-gray-600 text-lg mb-6">
-                                Your preferences for <strong>{specialPersonName}</strong> have been saved!
-                            </p>
-                            <p className="text-gray-700 mb-8">
-                                Event Date: <strong className="text-purple-600">
-                                    {new Date(cdlData.booking.bookingDate).toLocaleDateString('en-IN', {
-                                        weekday: 'long',
-                                        year: 'numeric',
-                                        month: 'long',
-                                        day: 'numeric'
-                                    })}
-                                </strong>
-                            </p>
+                        {/* Step 4: Review & Submit - Updated to match light theme */}
+                        {currentStep === 4 && (
+                            <div className="space-y-8">
+                                <div className="text-center">
+                                    <h2 className="text-3xl font-bold text-gray-900 mb-2">
+                                        Review Your Selection
+                                    </h2>
+                                    <p className="text-gray-600">Confirm your choices and provide your details</p>
+                                </div>
 
-                            {totals.finalAmount > 0 ? (
-                                <div className="bg-purple-50 rounded-2xl p-6 border-2 border-purple-200">
-                                    <p className="text-gray-700 mb-2">Amount to Pay</p>
-                                    <div className="flex items-center justify-center gap-2">
-                                        <IndianRupee className="w-8 h-8 text-purple-600" />
-                                        <span className="text-5xl font-bold text-purple-600">{totals.finalAmount}</span>
-                                    </div>
-                                    <p className="text-sm text-gray-600 mt-3">Please complete payment at the venue</p>
-                                </div>
-                            ) : (
-                                <div className="bg-green-50 rounded-2xl p-6 border-2 border-green-200">
-                                    <p className="text-green-700 font-semibold text-xl">
-                                        ✨ Everything covered with your credits! ✨
-                                    </p>
-                                    <p className="text-gray-600 text-sm mt-2">No payment needed</p>
-                                </div>
-                            )}
-                        </CardContent>
-                    </Card>
-                )}
+                                <Card className="max-w-2xl mx-auto shadow-xl border-0">
+                                    <CardContent className="p-8">
+                                        {/* Customer Details First */}
+                                        <div className="space-y-6 mb-8">
+                                            <h3 className="text-lg font-bold text-gray-900 border-b pb-2">Your Details</h3>
+                                            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                                <div>
+                                                    <Label htmlFor="customerName" className="text-gray-900 font-semibold mb-2 block">
+                                                        Your Name *
+                                                    </Label>
+                                                    <Input
+                                                        id="customerName"
+                                                        value={customerName}
+                                                        onChange={(e) => setCustomerName(e.target.value)}
+                                                        className="h-12 border-2 border-gray-200 focus:border-purple-500 focus:ring-4 focus:ring-purple-100 rounded-xl"
+                                                        placeholder="Enter your name"
+                                                    />
+                                                </div>
+                                                <div>
+                                                    <Label htmlFor="customerPhone" className="text-gray-900 font-semibold mb-2 block">
+                                                        Phone Number *
+                                                    </Label>
+                                                    <Input
+                                                        id="customerPhone"
+                                                        type="tel"
+                                                        value={customerPhone}
+                                                        onChange={(e) => setCustomerPhone(e.target.value)}
+                                                        className="h-12 border-2 border-gray-200 focus:border-purple-500 focus:ring-4 focus:ring-purple-100 rounded-xl"
+                                                        placeholder="Enter your phone number"
+                                                    />
+                                                </div>
+                                            </div>
+                                        </div>
+
+                                        <div className="flex flex-col sm:flex-row gap-3">
+                                            <Button
+                                                onClick={() => setCurrentStep(3)}
+                                                variant="outline"
+                                                className="border-2 border-gray-300 hover:bg-gray-50 h-12 px-8"
+                                            >
+                                                <ChevronLeft className="w-4 h-4 mr-2" /> Back
+                                            </Button>
+                                            <Button
+                                                onClick={() => submitMutation.mutate()}
+                                                disabled={submitMutation.isPending || !customerName || !customerPhone}
+                                                className="flex-1 bg-gradient-to-r from-purple-600 to-purple-700 hover:from-purple-700 hover:to-purple-800 text-white h-12 text-lg disabled:opacity-50 disabled:cursor-not-allowed"
+                                            >
+                                                {submitMutation.isPending ? "Submitting..." : totals.finalAmount > 0 ? "Submit Order" : "Submit (Free)"}
+                                            </Button>
+                                        </div>
+                                    </CardContent>
+                                </Card>
+                            </div>
+                        )}
+
+                        {/* Step 5: Success */}
+                        {currentStep === 5 && (
+                            <div className="max-w-2xl mx-auto">
+                                <Card className="shadow-2xl border-0 overflow-hidden">
+                                    <CardContent className="p-8 md:p-12 text-center">
+                                        <div className="w-24 h-24 bg-green-100 rounded-full flex items-center justify-center mx-auto mb-6">
+                                            <CheckCircle className="w-16 h-16 text-green-600" />
+                                        </div>
+                                        <h2 className="text-3xl md:text-4xl font-bold text-gray-900 mb-4">
+                                            All Set! 🎉
+                                        </h2>
+                                        <p className="text-gray-600 text-lg mb-6">
+                                            Your preferences for <strong>{specialPersonName}</strong> have been saved!
+                                        </p>
+                                        <p className="text-gray-700 mb-8">
+                                            Event Date: <strong className="text-purple-600">
+                                                {new Date(cdlData.booking.bookingDate).toLocaleDateString('en-IN', {
+                                                    weekday: 'long',
+                                                    year: 'numeric',
+                                                    month: 'long',
+                                                    day: 'numeric'
+                                                })}
+                                            </strong>
+                                        </p>
+
+                                        {totals.finalAmount > 0 ? (
+                                            <div className="bg-gradient-to-r from-purple-50 to-pink-50 rounded-2xl p-8 border-2 border-purple-200">
+                                                <p className="text-gray-700 mb-4 text-lg">Amount to Pay</p>
+                                                <div className="flex items-center justify-center gap-3 mb-4">
+                                                    <IndianRupee className="w-10 h-10 text-purple-600" />
+                                                    <span className="text-6xl font-bold bg-gradient-to-r from-purple-600 to-pink-600 bg-clip-text text-transparent">{totals.finalAmount}</span>
+                                                </div>
+                                                <p className="text-sm text-gray-600">Please complete payment at the venue</p>
+                                            </div>
+                                        ) : (
+                                            <div className="bg-gradient-to-r from-green-50 to-emerald-50 rounded-2xl p-8 border-2 border-green-200">
+                                                <p className="text-green-700 font-semibold text-2xl mb-2">
+                                                    ✨ Everything covered with your credits! ✨
+                                                </p>
+                                                <p className="text-gray-600">No payment needed</p>
+                                            </div>
+                                        )}
+                                    </CardContent>
+                                </Card>
+                            </div>
+                        )}
+                    </div>
+
+                    {/* Sidebar - Only show on steps 1-4 */}
+                    {currentStep < 5 && (
+                        <div className="w-80 hidden lg:block">
+                            <OrderSidebar />
+                        </div>
+                    )}
+                </div>
             </div>
         </div>
     );
