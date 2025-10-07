@@ -257,7 +257,7 @@ export default function DecorationsManagement() {
 
           {/* ==================== TAB 1: CUSTOMER ORDERS ==================== */}
           <TabsContent value="customer-orders">
-            <Card className="bg-rosae-dark-gray border-gray-600">
+            <Card className="bg-white border-gray-200 shadow-xl rounded-xl">
               <CardHeader>
                 <div className="flex justify-between items-center">
                   <CardTitle className="text-white">Customer Orders</CardTitle>
