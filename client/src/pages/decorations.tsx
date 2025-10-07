@@ -258,15 +258,18 @@ export default function DecorationsManagement() {
           {/* ==================== TAB 1: CUSTOMER ORDERS ==================== */}
           <TabsContent value="customer-orders">
             <Card className="bg-white border-gray-200 shadow-xl rounded-xl">
-              <CardHeader>
-                <div className="flex justify-between items-center">
-                  <CardTitle className="text-white">Customer Orders</CardTitle>
-                  <div className="flex gap-4">
+              <CardHeader className="bg-gradient-to-r from-purple-50 to-pink-50 border-b border-gray-200">
+                <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+                  <div>
+                    <CardTitle className="text-gray-900 text-xl font-bold">Customer Orders</CardTitle>
+                    <p className="text-gray-600 mt-1">Track and manage CDL submissions</p>
+                  </div>
+                  <div className="flex flex-col sm:flex-row gap-3 w-full md:w-auto">
                     <Select value={paymentStatusFilter} onValueChange={setPaymentStatusFilter}>
-                      <SelectTrigger className="w-[180px] bg-gray-800 border-gray-600 text-white">
+                      <SelectTrigger className="w-full sm:w-[180px] bg-white border-2 border-gray-200 text-gray-900 focus:border-purple-500 rounded-lg">
                         <SelectValue />
                       </SelectTrigger>
-                      <SelectContent>
+                      <SelectContent className="bg-white border-gray-200">
                         <SelectItem value="all">All Status</SelectItem>
                         <SelectItem value="pending">Pending</SelectItem>
                         <SelectItem value="completed">Completed</SelectItem>
@@ -274,42 +277,49 @@ export default function DecorationsManagement() {
                       </SelectContent>
                     </Select>
                     <div className="relative">
-                      <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
+                      <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-500" />
                       <Input
                         placeholder="Search customer..."
                         value={searchFilter}
                         onChange={(e) => setSearchFilter(e.target.value)}
-                        className="pl-10 bg-gray-800 border-gray-600 text-white"
+                        className="pl-10 bg-white border-2 border-gray-200 text-gray-900 focus:border-purple-500 rounded-lg w-full sm:w-64"
                       />
                     </div>
                   </div>
                 </div>
               </CardHeader>
-              <CardContent>
+              <CardContent className="p-6">
                 {submissionsLoading ? (
-                  <div className="text-center text-gray-400 py-8">Loading...</div>
+                  <div className="text-center text-gray-500 py-12">
+                    <div className="w-8 h-8 border-4 border-purple-200 border-t-purple-600 rounded-full animate-spin mx-auto mb-4" />
+                    <p>Loading orders...</p>
+                  </div>
                 ) : filteredSubmissions.length === 0 ? (
-                  <div className="text-center text-gray-400 py-8">No orders found</div>
+                  <div className="text-center text-gray-500 py-12">
+                    <ShoppingCart className="w-16 h-16 text-gray-300 mx-auto mb-4" />
+                    <p className="text-lg font-medium">No orders found</p>
+                    <p className="text-sm">Orders will appear here once customers submit their CDL selections.</p>
+                  </div>
                 ) : (
                   <div className="overflow-x-auto">
                     <table className="w-full">
                       <thead>
-                        <tr className="border-b border-gray-700 text-left text-gray-400 text-sm">
-                          <th className="pb-3">Booking ID</th>
-                          <th className="pb-3">Customer</th>
-                          <th className="pb-3">Date</th>
-                          <th className="pb-3">Theme</th>
-                          <th className="pb-3">Cakes</th>
-                          <th className="pb-3">Decorations</th>
-                          <th className="pb-3">Points Used</th>
-                          <th className="pb-3">Amount</th>
-                          <th className="pb-3">Status</th>
-                          <th className="pb-3">Actions</th>
+                        <tr className="border-b-2 border-gray-100 text-left text-gray-700 font-semibold">
+                          <th className="pb-4 text-sm uppercase tracking-wider">Booking ID</th>
+                          <th className="pb-4 text-sm uppercase tracking-wider">Customer</th>
+                          <th className="pb-4 text-sm uppercase tracking-wider">Date</th>
+                          <th className="pb-4 text-sm uppercase tracking-wider">Theme</th>
+                          <th className="pb-4 text-sm uppercase tracking-wider">Cakes</th>
+                          <th className="pb-4 text-sm uppercase tracking-wider">Decorations</th>
+                          <th className="pb-4 text-sm uppercase tracking-wider">Points Used</th>
+                          <th className="pb-4 text-sm uppercase tracking-wider">Amount</th>
+                          <th className="pb-4 text-sm uppercase tracking-wider">Status</th>
+                          <th className="pb-4 text-sm uppercase tracking-wider">Actions</th>
                         </tr>
                       </thead>
                       <tbody>
                         {filteredSubmissions.map((sub: any) => (
-                          <tr key={sub.id} className="border-b border-gray-700 text-white hover:bg-gray-800/30">
+                          <tr key={sub.id} className="border-b border-gray-100 text-gray-900 hover:bg-purple-50 transition-colors duration-200">
                             <td className="py-4">{sub.bookingId?.slice(0, 8)}...</td>
                             <td className="py-4">
                               <div>{sub.customerName}</div>
