@@ -180,12 +180,121 @@ export default function CDLWizard() {
     const totals = calculateTotals();
     const progress = (currentStep / 5) * 100;
 
+    // Sidebar Component
+    const OrderSidebar = () => (
+        <div className="bg-white border border-gray-200 rounded-2xl shadow-xl p-6 sticky top-4">
+            <div className="flex items-center gap-2 mb-6">
+                <ShoppingCart className="w-5 h-5 text-purple-600" />
+                <h3 className="text-lg font-bold text-gray-900">Your Selection</h3>
+            </div>
+
+            {/* Booking Info */}
+            <div className="mb-6 p-4 bg-purple-50 rounded-xl border border-purple-100">
+                <p className="text-sm text-purple-700 font-medium">Booking Date</p>
+                <p className="text-purple-900 font-semibold">
+                    {cdlData?.booking?.bookingDate ? new Date(cdlData.booking.bookingDate).toLocaleDateString('en-IN', {
+                        weekday: 'short',
+                        month: 'short', 
+                        day: 'numeric'
+                    }) : 'N/A'}
+                </p>
+            </div>
+
+            <div className="space-y-4 mb-6">
+                {/* Theme */}
+                {selectedTheme && (
+                    <div className="flex items-center gap-3 p-3 bg-gray-50 rounded-xl">
+                        <div className="w-10 h-10 bg-purple-100 rounded-lg flex items-center justify-center">
+                            <Sparkles className="w-5 h-5 text-purple-600" />
+                        </div>
+                        <div className="flex-1">
+                            <p className="font-medium text-gray-900">{selectedTheme.name}</p>
+                            <p className="text-sm text-gray-600">For {specialPersonName}</p>
+                        </div>
+                        <div className="text-right">
+                            <p className="font-semibold text-gray-900">
+                                {totals.themePointsUsed >= selectedTheme.price ? (
+                                    <span className="text-green-600">FREE</span>
+                                ) : (
+                                    `₹${selectedTheme.price - totals.themePointsUsed}`
+                                )}
+                            </p>
+                            {totals.themePointsUsed > 0 && (
+                                <p className="text-xs text-green-600">₹{totals.themePointsUsed} credit applied</p>
+                            )}
+                        </div>
+                    </div>
+                )}
+
+                {/* Cakes */}
+                {selectedCakes.map(cake => (
+                    <div key={cake.id} className="flex items-center gap-3 p-3 bg-gray-50 rounded-xl">
+                        <div className="w-10 h-10 bg-amber-100 rounded-lg flex items-center justify-center text-lg">
+                            🎂
+                        </div>
+                        <div className="flex-1">
+                            <p className="font-medium text-gray-900">{cake.name}</p>
+                            <p className="text-sm text-gray-600">Qty: {cake.quantity || 1}</p>
+                        </div>
+                        <div className="text-right">
+                            <p className="font-semibold text-gray-900">₹{cake.price * (cake.quantity || 1)}</p>
+                        </div>
+                    </div>
+                ))}
+
+                {/* Decorations */}
+                {selectedDecorations.map(deco => (
+                    <div key={deco.id} className="flex items-center gap-3 p-3 bg-gray-50 rounded-xl">
+                        <div className="w-10 h-10 bg-pink-100 rounded-lg flex items-center justify-center text-lg">
+                            🎈
+                        </div>
+                        <div className="flex-1">
+                            <p className="font-medium text-gray-900">{deco.name}</p>
+                            <p className="text-sm text-gray-600">Qty: {deco.quantity || 1}</p>
+                        </div>
+                        <div className="text-right">
+                            <p className="font-semibold text-gray-900">₹{deco.price * (deco.quantity || 1)}</p>
+                        </div>
+                    </div>
+                ))}
+
+                {/* Empty state */}
+                {!selectedTheme && selectedCakes.length === 0 && selectedDecorations.length === 0 && (
+                    <div className="text-center py-8 text-gray-500">
+                        <ShoppingCart className="w-12 h-12 mx-auto mb-3 text-gray-300" />
+                        <p>Your selections will appear here</p>
+                    </div>
+                )}
+            </div>
+
+            {/* Totals */}
+            <div className="border-t border-gray-200 pt-4 space-y-2">
+                <div className="flex justify-between text-gray-600">
+                    <span>Subtotal</span>
+                    <span>₹{totals.subtotal}</span>
+                </div>
+                {totals.totalPointsUsed > 0 && (
+                    <div className="flex justify-between text-green-600">
+                        <span>Credits Applied</span>
+                        <span>-₹{totals.totalPointsUsed}</span>
+                    </div>
+                )}
+                <div className="flex justify-between text-xl font-bold text-gray-900 pt-2 border-t border-gray-200">
+                    <span>Total</span>
+                    <span className={totals.finalAmount === 0 ? "text-green-600" : "text-purple-600"}>
+                        {totals.finalAmount === 0 ? "FREE" : `₹${totals.finalAmount}`}
+                    </span>
+                </div>
+            </div>
+        </div>
+    );
+
     if (isLoading || !token) {
         return (
-            <div className="min-h-screen bg-white flex items-center justify-center p-4">
+            <div className="min-h-screen bg-gradient-to-br from-purple-50 to-pink-50 flex items-center justify-center p-4">
                 <div className="text-center">
                     <div className="w-16 h-16 border-4 border-purple-200 border-t-purple-600 rounded-full animate-spin mb-4 mx-auto" />
-                    <p className="text-gray-600">Loading your experience...</p>
+                    <p className="text-gray-600 text-lg">Loading your experience...</p>
                 </div>
             </div>
         );
@@ -193,9 +302,12 @@ export default function CDLWizard() {
 
     if (!cdlData) {
         return (
-            <div className="min-h-screen bg-white flex items-center justify-center p-4">
-                <Card className="max-w-md">
+            <div className="min-h-screen bg-gradient-to-br from-purple-50 to-pink-50 flex items-center justify-center p-4">
+                <Card className="max-w-md shadow-xl border-0">
                     <CardContent className="p-8 text-center">
+                        <div className="w-16 h-16 bg-red-100 rounded-full flex items-center justify-center mx-auto mb-4">
+                            <X className="w-8 h-8 text-red-500" />
+                        </div>
                         <h2 className="text-2xl font-bold text-gray-900 mb-2">Invalid Link</h2>
                         <p className="text-gray-600">This link is invalid or has expired.</p>
                     </CardContent>
@@ -205,38 +317,62 @@ export default function CDLWizard() {
     }
 
     return (
-        <div className="min-h-screen bg-white py-6 md:py-12 px-4">
-            <div className="max-w-7xl mx-auto">
+        <div className="min-h-screen bg-gradient-to-br from-purple-50 via-pink-50 to-purple-100">
+            <div className="container mx-auto px-4 py-8">
                 {/* Header */}
-                <div className="text-center mb-8 md:mb-12">
-                    <h1 className="text-3xl md:text-4xl lg:text-5xl font-bold text-gray-900 mb-3">
+                <div className="text-center mb-8">
+                    <h1 className="text-3xl md:text-5xl font-bold text-gray-900 mb-3">
                         ROSAE Theatre
                     </h1>
                     <p className="text-gray-600 text-lg mb-6">Customize Your Perfect Experience</p>
+                    
+                    {/* Available Credits Display */}
                     {cdlData.points.totalPoints > 0 && (
-                        <div className="inline-flex items-center gap-3 bg-green-50 border-2 border-green-200 rounded-full px-6 py-3">
-                            <div className="w-8 h-8 rounded-full bg-green-500 flex items-center justify-center">
-                                <IndianRupee className="w-4 h-4 text-white" />
+                        <div className="inline-flex items-center gap-3 bg-gradient-to-r from-green-100 to-green-50 border-2 border-green-200 rounded-2xl px-6 py-3 shadow-lg">
+                            <div className="w-10 h-10 rounded-full bg-green-500 flex items-center justify-center shadow-md">
+                                <IndianRupee className="w-5 h-5 text-white" />
                             </div>
                             <div className="text-left">
-                                <p className="text-xs text-green-700 font-medium">Available Credits</p>
-                                <p className="text-green-600 font-bold text-xl">₹{cdlData.points.totalPoints}</p>
+                                <p className="text-xs text-green-700 font-medium uppercase tracking-wide">Available Credits</p>
+                                <p className="text-green-600 font-bold text-2xl">₹{cdlData.points.totalPoints}</p>
                             </div>
                         </div>
                     )}
                 </div>
 
-                {/* Progress Dots */}
-                <div className="flex justify-center items-center gap-2 mb-10">
-                    {[1, 2, 3, 4, 5].map((step) => (
-                        <div
-                            key={step}
-                            className={`h-2 rounded-full transition-all duration-300 ${
-                                step === currentStep ? "w-8 bg-purple-600" : step < currentStep ? "w-2 bg-purple-400" : "w-2 bg-gray-300"
-                            }`}
-                        />
+                {/* Progress Steps */}
+                <div className="flex justify-center items-center gap-3 mb-10">
+                    {[
+                        { num: 1, label: "Theme" },
+                        { num: 2, label: "Cakes" },
+                        { num: 3, label: "Decor" },
+                        { num: 4, label: "Review" },
+                        { num: 5, label: "Done" }
+                    ].map((step) => (
+                        <div key={step.num} className="flex items-center">
+                            <div className={`flex flex-col items-center ${step.num < currentStep ? "text-purple-600" : step.num === currentStep ? "text-purple-700" : "text-gray-400"}`}>
+                                <div className={`w-10 h-10 rounded-full flex items-center justify-center font-bold transition-all duration-300 ${
+                                    step.num < currentStep 
+                                        ? "bg-purple-600 text-white shadow-lg" 
+                                        : step.num === currentStep 
+                                            ? "bg-purple-100 text-purple-700 border-2 border-purple-600" 
+                                            : "bg-gray-200 text-gray-500"
+                                }`}>
+                                    {step.num < currentStep ? <Check className="w-5 h-5" /> : step.num}
+                                </div>
+                                <span className="text-xs mt-1 font-medium">{step.label}</span>
+                            </div>
+                            {step.num < 5 && (
+                                <div className={`w-8 h-0.5 mx-2 ${step.num < currentStep ? "bg-purple-600" : "bg-gray-300"}`} />
+                            )}
+                        </div>
                     ))}
                 </div>
+
+                {/* Main Content with Sidebar */}
+                <div className="flex gap-8 max-w-7xl mx-auto">
+                    {/* Main Content Area */}
+                    <div className="flex-1 min-w-0">
 
                 {/* Step 1: Theme Selection */}
                 {currentStep === 1 && (
