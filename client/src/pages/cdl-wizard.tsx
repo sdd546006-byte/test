@@ -593,124 +593,181 @@ export default function CDLWizard() {
                             </div>
                         )}
 
-                {/* Step 3: Decorations */}
-                {currentStep === 3 && (
-                    <div className="space-y-8">
-                        <div className="text-center">
-                            <h2 className="text-2xl md:text-3xl font-bold text-gray-900 mb-2">
-                                Choose Your Decorations
-                            </h2>
-                            <p className="text-gray-600">Select decorations to enhance your celebration</p>
-                            {cdlData.points.decorationPoints > 0 && (
-                                <div className="inline-flex items-center gap-2 bg-green-50 border border-green-200 rounded-full px-4 py-2 mt-4">
-                                    <IndianRupee className="w-4 h-4 text-green-600" />
-                                    <span className="text-sm text-green-700">Decoration Credits: <strong>₹{cdlData.points.decorationPoints}</strong></span>
-                                </div>
-                            )}
-                        </div>
-
-                        <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 md:gap-8">
-                            {(cdlData.decorations || []).map((deco: any) => {
-                                const isSelected = selectedDecorations.some(d => d.id === deco.id);
-                                let imageUrl = '';
-                                if (deco.imageUrl) {
-                                    imageUrl = deco.imageUrl;
-                                } else if (deco.images) {
-                                    try {
-                                        const imagesArray = JSON.parse(deco.images);
-                                        imageUrl = imagesArray[0] || '';
-                                    } catch {
-                                        imageUrl = '';
-                                    }
-                                }
-
-                                const categoryEmoji: any = {
-                                    balloons: '🎈',
-                                    lights: '💡',
-                                    flowers: '🌸',
-                                    props: '🎭',
-                                    other: '✨'
-                                };
-
-                                return (
-                                    <div
-                                        key={deco.id}
-                                        onClick={() => handleDecorationToggle(deco)}
-                                        className="cursor-pointer group"
-                                    >
-                                        <div className={`relative rounded-3xl p-6 md:p-8 transition-all duration-300 ${
-                                            isSelected ? "bg-purple-100 shadow-xl" : "bg-gray-50 hover:bg-purple-50 hover:shadow-lg"
-                                        }`}>
-                                            <div className="aspect-square flex items-center justify-center">
-                                                {imageUrl ? (
-                                                    <img
-                                                        src={imageUrl}
-                                                        alt={deco.name}
-                                                        className="w-full h-full object-cover rounded-2xl"
-                                                        onError={(e) => {
-                                                            e.currentTarget.onerror = null;
-                                                            e.currentTarget.innerHTML = `<div class="w-full h-full bg-purple-200 rounded-2xl flex items-center justify-center text-6xl">${categoryEmoji[deco.category] || '✨'}</div>`;
-                                                        }}
-                                                    />
-                                                ) : (
-                                                    <div className="w-full h-full bg-purple-200 rounded-2xl flex items-center justify-center text-5xl md:text-6xl">
-                                                        {categoryEmoji[deco.category] || '✨'}
-                                                    </div>
-                                                )}
-                                            </div>
-                                            {isSelected && (
-                                                <div className="absolute inset-0 flex items-center justify-center">
-                                                    <div className="bg-white rounded-full p-4 shadow-2xl border-4 border-purple-500">
-                                                        <Check className="w-10 h-10 md:w-12 md:h-12 text-purple-600" />
-                                                    </div>
-                                                </div>
-                                            )}
+                        {/* Step 3: Decorations */}
+                        {currentStep === 3 && (
+                            <div className="space-y-8">
+                                <div className="text-center">
+                                    <h2 className="text-3xl font-bold text-gray-900 mb-2">
+                                        Choose Your Decorations
+                                    </h2>
+                                    <p className="text-gray-600">Add beautiful decorations to enhance your celebration</p>
+                                    {cdlData.points.decorationPoints > 0 && (
+                                        <div className="inline-flex items-center gap-2 bg-gradient-to-r from-green-100 to-green-50 border border-green-200 rounded-full px-4 py-2 mt-4">
+                                            <IndianRupee className="w-4 h-4 text-green-600" />
+                                            <span className="text-sm text-green-700 font-medium">Decoration Credits: <strong>₹{cdlData.points.decorationPoints}</strong></span>
                                         </div>
-                                        <h3 className="text-center mt-4 text-base md:text-lg font-semibold text-gray-800">
-                                            {deco.name}
-                                        </h3>
-                                        <p className="text-center text-sm text-gray-500 mt-1 flex items-center justify-center gap-1">
-                                            <IndianRupee className="w-3 h-3" />
-                                            {deco.price}
-                                        </p>
-                                    </div>
-                                );
-                            })}
-                        </div>
+                                    )}
+                                </div>
 
-                        {/* Custom Requests */}
-                        <Card className="max-w-2xl mx-auto border-gray-200 shadow-md">
-                            <CardContent className="p-6">
-                                <Label className="text-gray-900 font-semibold mb-3 block">
-                                    Any special requests? (Optional)
-                                </Label>
-                                <textarea
-                                    value={customRequests}
-                                    onChange={(e) => setCustomRequests(e.target.value)}
-                                    className="w-full p-4 border-2 border-gray-200 focus:border-purple-500 focus:ring-4 focus:ring-purple-100 rounded-xl resize-none"
-                                    rows={3}
-                                    placeholder="Example: Extra balloons, specific colors..."
-                                />
-                            </CardContent>
-                        </Card>
+                                <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 md:gap-6">
+                                    {(cdlData.decorations || []).map((deco: any) => {
+                                        const isSelected = selectedDecorations.some(d => d.id === deco.id);
+                                        const selectedDeco = selectedDecorations.find(d => d.id === deco.id);
+                                        let imageUrl = '';
+                                        if (deco.imageUrl) {
+                                            imageUrl = deco.imageUrl;
+                                        } else if (deco.images) {
+                                            try {
+                                                const imagesArray = JSON.parse(deco.images);
+                                                imageUrl = imagesArray[0] || '';
+                                            } catch {
+                                                imageUrl = '';
+                                            }
+                                        }
 
-                        <div className="flex flex-col sm:flex-row gap-3 justify-between max-w-2xl mx-auto">
-                            <Button
-                                onClick={() => setCurrentStep(2)}
-                                variant="outline"
-                                className="border-2 border-gray-300 h-14 px-8"
-                            >
-                                <ChevronLeft className="w-4 h-4 mr-2" /> Back
-                            </Button>
-                            <Button
-                                onClick={() => setCurrentStep(4)}
-                                className="bg-purple-600 hover:bg-purple-700 text-white h-14 px-8"
-                            >
-                                Continue <ChevronRight className="w-4 h-4 ml-2" />
-                            </Button>
-                        </div>
-                    </div>
-                )}
+                                        const categoryEmoji: any = {
+                                            balloons: '🎈',
+                                            lights: '💡',
+                                            flowers: '🌸',
+                                            props: '🎭',
+                                            other: '✨'
+                                        };
+
+                                        const categoryColors: any = {
+                                            balloons: { bg: 'bg-pink-100', ring: 'ring-pink-300', hover: 'hover:ring-pink-200', accent: 'text-pink-600' },
+                                            lights: { bg: 'bg-yellow-100', ring: 'ring-yellow-300', hover: 'hover:ring-yellow-200', accent: 'text-yellow-600' },
+                                            flowers: { bg: 'bg-rose-100', ring: 'ring-rose-300', hover: 'hover:ring-rose-200', accent: 'text-rose-600' },
+                                            props: { bg: 'bg-indigo-100', ring: 'ring-indigo-300', hover: 'hover:ring-indigo-200', accent: 'text-indigo-600' },
+                                            other: { bg: 'bg-purple-100', ring: 'ring-purple-300', hover: 'hover:ring-purple-200', accent: 'text-purple-600' }
+                                        };
+
+                                        const colors = categoryColors[deco.category] || categoryColors.other;
+
+                                        return (
+                                            <Card key={deco.id} className={`overflow-hidden transition-all duration-300 hover:shadow-xl hover:-translate-y-1 ${
+                                                isSelected 
+                                                    ? `ring-4 ${colors.ring} shadow-2xl ${colors.bg}` 
+                                                    : `${colors.hover}`
+                                            }`}>
+                                                <CardContent className="p-0">
+                                                    <div 
+                                                        className="aspect-[4/3] relative overflow-hidden cursor-pointer"
+                                                        onClick={() => handleDecorationToggle(deco)}
+                                                    >
+                                                        {imageUrl ? (
+                                                            <img
+                                                                src={imageUrl}
+                                                                alt={deco.name}
+                                                                className="w-full h-full object-cover transition-transform duration-300 hover:scale-105"
+                                                                onError={(e) => {
+                                                                    e.currentTarget.onerror = null;
+                                                                    e.currentTarget.src = 'https://via.placeholder.com/300x225/F3F4F6/6B7280?text=' + encodeURIComponent((categoryEmoji[deco.category] || '✨') + ' ' + deco.name);
+                                                                }}
+                                                            />
+                                                        ) : (
+                                                            <div className={`w-full h-full bg-gradient-to-br from-gray-100 to-gray-200 flex items-center justify-center text-4xl`}>
+                                                                {categoryEmoji[deco.category] || '✨'}
+                                                            </div>
+                                                        )}
+                                                        {isSelected && (
+                                                            <div className="absolute inset-0 bg-purple-900/20 flex items-center justify-center">
+                                                                <div className="bg-white rounded-full p-3 shadow-xl">
+                                                                    <Check className="w-6 h-6 text-purple-600" />
+                                                                </div>
+                                                            </div>
+                                                        )}
+                                                    </div>
+                                                    <div className="p-4">
+                                                        <div className="flex items-center gap-2 mb-1">
+                                                            <Badge variant="outline" className="text-xs">{deco.category}</Badge>
+                                                        </div>
+                                                        <h3 className="font-semibold text-gray-900 mb-1">{deco.name}</h3>
+                                                        <p className="text-sm text-gray-600 line-clamp-2 mb-2">{deco.description}</p>
+                                                        
+                                                        <div className="flex items-center justify-between">
+                                                            <span className={`font-bold ${colors.accent}`}>₹{deco.price}</span>
+                                                            {isSelected ? (
+                                                                <div className="flex items-center gap-2">
+                                                                    <Button
+                                                                        size="sm"
+                                                                        variant="outline"
+                                                                        onClick={(e) => {
+                                                                            e.stopPropagation();
+                                                                            updateDecorationQuantity(deco.id, -1);
+                                                                        }}
+                                                                        className="h-8 w-8 p-0 border-gray-300 hover:bg-gray-100"
+                                                                    >
+                                                                        <Minus className="w-4 h-4" />
+                                                                    </Button>
+                                                                    <span className="font-semibold min-w-[2rem] text-center">{selectedDeco?.quantity || 1}</span>
+                                                                    <Button
+                                                                        size="sm"
+                                                                        variant="outline"
+                                                                        onClick={(e) => {
+                                                                            e.stopPropagation();
+                                                                            updateDecorationQuantity(deco.id, 1);
+                                                                        }}
+                                                                        className="h-8 w-8 p-0 border-gray-300 hover:bg-gray-100"
+                                                                    >
+                                                                        <Plus className="w-4 h-4" />
+                                                                    </Button>
+                                                                </div>
+                                                            ) : (
+                                                                <Button
+                                                                    size="sm"
+                                                                    onClick={(e) => {
+                                                                        e.stopPropagation();
+                                                                        handleDecorationToggle(deco);
+                                                                    }}
+                                                                    className="bg-purple-600 hover:bg-purple-700 text-white"
+                                                                >
+                                                                    Add
+                                                                </Button>
+                                                            )}
+                                                        </div>
+                                                    </div>
+                                                </CardContent>
+                                            </Card>
+                                        );
+                                    })}
+                                </div>
+
+                                {/* Custom Requests */}
+                                <Card className="max-w-2xl mx-auto shadow-xl border-0">
+                                    <CardContent className="p-6">
+                                        <div className="flex items-center gap-2 mb-4">
+                                            <Sparkles className="w-5 h-5 text-purple-600" />
+                                            <Label className="text-gray-900 font-semibold">
+                                                Any special requests? (Optional)
+                                            </Label>
+                                        </div>
+                                        <textarea
+                                            value={customRequests}
+                                            onChange={(e) => setCustomRequests(e.target.value)}
+                                            className="w-full p-4 border-2 border-gray-200 focus:border-purple-500 focus:ring-4 focus:ring-purple-100 rounded-xl resize-none transition-all duration-200"
+                                            rows={3}
+                                            placeholder="Tell us about specific colors, arrangements, or special touches you'd like..."
+                                        />
+                                    </CardContent>
+                                </Card>
+
+                                <div className="flex flex-col sm:flex-row gap-3 justify-between max-w-2xl mx-auto">
+                                    <Button
+                                        onClick={() => setCurrentStep(2)}
+                                        variant="outline"
+                                        className="border-2 border-gray-300 hover:bg-gray-50 h-12 px-8"
+                                    >
+                                        <ChevronLeft className="w-4 h-4 mr-2" /> Back
+                                    </Button>
+                                    <Button
+                                        onClick={() => setCurrentStep(4)}
+                                        className="bg-gradient-to-r from-purple-600 to-purple-700 hover:from-purple-700 hover:to-purple-800 text-white h-12 px-8"
+                                    >
+                                        Review Order <ChevronRight className="w-4 h-4 ml-2" />
+                                    </Button>
+                                </div>
+                            </div>
+                        )}
 
                 {/* Step 4: Review & Submit */}
                 {currentStep === 4 && (
